@@ -314,19 +314,10 @@ static void DYXRefreshAllPlayViews(void) {
     _tabScroll.contentSize = CGSizeMake(tx, 42);
 
     CGFloat sy = 106;
-    UILabel *tmpLx = nil;
-    UILabel *tmpLy = nil;
-    UILabel *tmpLs = nil;
-    UILabel *tmpLa = nil;
-
-    _sx = [self addSliderIn:card y:&sy title:@"左右偏移 X" min:-300 max:300 label:&tmpLx];
-    _lx = tmpLx;
-    _sy = [self addSliderIn:card y:&sy title:@"上下偏移 Y" min:-600 max:600 label:&tmpLy];
-    _ly = tmpLy;
-    _ss = [self addSliderIn:card y:&sy title:@"缩放比例" min:0.3 max:2.0 label:&tmpLs];
-    _ls = tmpLs;
-    _sa = [self addSliderIn:card y:&sy title:@"透明度" min:0.0 max:1.0 label:&tmpLa];
-    _la = tmpLa;
+    _sx = [self addSliderIn:card y:&sy title:@"左右偏移 X" min:-300 max:300 labelSlot:0];
+    _sy = [self addSliderIn:card y:&sy title:@"上下偏移 Y" min:-600 max:600 labelSlot:1];
+    _ss = [self addSliderIn:card y:&sy title:@"缩放比例" min:0.3 max:2.0 labelSlot:2];
+    _sa = [self addSliderIn:card y:&sy title:@"透明度" min:0.0 max:1.0 labelSlot:3];
 
     [self selectType:DYXElementAvatar];
 }
@@ -336,7 +327,7 @@ static void DYXRefreshAllPlayViews(void) {
                     title:(NSString *)t
                       min:(CGFloat)mn
                       max:(CGFloat)mx
-                    label:(UILabel * __strong *)outLabel {
+                labelSlot:(NSInteger)slot {
     UILabel *lab = [[UILabel alloc] initWithFrame:CGRectMake(18, *y, 200, 22)];
     lab.text = t;
     lab.textColor = [UIColor colorWithWhite:1 alpha:0.92];
@@ -349,7 +340,11 @@ static void DYXRefreshAllPlayViews(void) {
     val.font = [UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightMedium];
     val.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
     [card addSubview:val];
-    if (outLabel) *outLabel = val;
+
+    if (slot == 0) _lx = val;
+    else if (slot == 1) _ly = val;
+    else if (slot == 2) _ls = val;
+    else if (slot == 3) _la = val;
 
     UISlider *sl = [[UISlider alloc] initWithFrame:CGRectMake(18, *y + 24, card.bounds.size.width - 36, 30)];
     sl.minimumValue = mn;
