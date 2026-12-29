@@ -41,11 +41,13 @@ jobs:
             -F"$SDK/System/Library/Frameworks" \
             -I"$SDK/usr/include" \
             -fobjc-arc -fblocks -fobjc-runtime=ios-15.0 \
+            -fno-objc-msgsend-selector-stubs \
             -dynamiclib \
             -install_name @rpath/DYXPlayControl.dylib \
             -Wl,-undefined,dynamic_lookup \
+            -Wl,-fixup_chains \
             -fuse-ld=lld \
-            -framework UIKit -framework Foundation \
+            -framework UIKit -framework Foundation -lobjc \
             -o DYXPlayControl.dylib Tweak.xm
 
           ldid -S DYXPlayControl.dylib
