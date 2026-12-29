@@ -1,9 +1,9 @@
 // Tweak.xm
 // 抖音 iOS 「X 样式播放界面 / X 样式调节」单文件实现
-
 #import <UIKit/UIKit.h>
+#import <Foundation/Foundation.h>
 #import <objc/runtime.h>
-
+#import <dispatch/dispatch.h>
 static NSString * const kDYXConfigChanged = @"kDYXConfigChanged";
 
 typedef NS_ENUM(NSInteger, DYXElementType) {
@@ -624,46 +624,84 @@ static void DYXApplyToPlayRoot(UIView *root) {
     DYXApplyToSubtree(target, matched);
 }
 
-@interface AWEPlayInteractionViewController : UIViewController
-@end
+static IMP gOrigAWEViewDidLayout = NULL;
+static IMP gOrigMakeKeyAndVisible = NULL;
+static IMP gOrigDidBecomeKeyWindow = NULL;
 
-%hook AWEPlayInteractionViewController
-
-- (void)viewDidLayoutSubviews {
-    %orig;
+static void DYXHooked_viewDidLayoutSubviews(id self, SEL _cmd) {
+    if (gOrigAWEViewDidLayout) {
+        ((void (*)(id, SEL))gOrigAWEViewDidLayout)(self, _cmd);
+    }
     if (![NSThread isMainThread]) return;
-    gDYXLastPlayRoot = self.view;
-    DYXApplyToPlayRoot(self.view);
+    UIView *v = [(UIViewController *)self view];
+    if (!v) return;
+    gDYXLastPlayRoot = v;
+    DYXApplyToPlayRoot(v);
 }
 
-%end
-
-%hook UIWindow
-
-- (void)makeKeyAndVisible {
-    %orig;
+static void DYXHooked_makeKeyAndVisible(id self, SEL _cmd) {
+    if (gOrigMakeKeyAndVisible) {
+        ((void (*)(id, SEL))gOrigMakeKeyAndVisible)(self, _cmd);
+    }
     DYXInstallFloatingButton();
 }
 
-- (void)didBecomeKeyWindow {
-    %orig;
+static void DYXHooked_didBecomeKeyWindow(id self, SEL _cmd) {
+    if (gOrigDidBecomeKeyWindow) {
+        ((void (*)(id, SEL))gOrigDidBecomeKeyWindow)(self, _cmd);
+    }
     DYXInstallFloatingButton();
 }
 
-%end
+static void DYXSwizzle(Class cls, SEL sel, IMP newImp, IMP *outOrig) {
+    Method m = class_getInstanceMethod(cls, sel);
+    if (!m) return;
+    *outOrig = method_setImplementation(m, newImp);
+}
 
-%ctor {
-    [[NSNotificationCenter defaultCenter]
-        addObserverForName:kDYXConfigChanged
-                    object:nil
-                     queue:[NSOperationQueue mainQueue]
-                usingBlock:^(NSNotification *note) {
-                    DYXApplyToPlayRoot(gDYXLastPlayRoot);
-                    DYXRefreshAllPlayViews();
-                }];
+static void DYXTryInstallHooks(void) {
+    static BOOL playHooked = NO;
+    static BOOL winHooked = NO;
 
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
-        DYXInstallFloatingButton();
-    });
+    if (!playHooked) {
+        Class playCls = objc_getClass("AWEPlayInteractionViewController");
+        if (playCls) {
+            DYXSwizzle(playCls, @selector(viewDidLayoutSubviews),
+                       (IMP)DYXHooked_viewDidLayoutSubviews, &gOrigAWEViewDidLayout);
+            playHooked = YES;
+        }
+    }
+
+    if (!winHooked) {
+        Class winCls = objc_getClass("UIWindow");
+        if (winCls) {
+            DYXSwizzle(winCls, @selector(makeKeyAndVisible),
+                       (IMP)DYXHooked_makeKeyAndVisible, &gOrigMakeKeyAndVisible);
+            DYXSwizzle(winCls, @selector(didBecomeKeyWindow),
+                       (IMP)DYXHooked_didBecomeKeyWindow, &gOrigDidBecomeKeyWindow);
+            winHooked = YES;
+        }
+    }
+}
+
+__attribute__((constructor))
+static void DYXInit(void) {
+    @autoreleasepool {
+        [[NSNotificationCenter defaultCenter]
+            addObserverForName:kDYXConfigChanged
+                        object:nil
+                         queue:[NSOperationQueue mainQueue]
+                    usingBlock:^(NSNotification *note) {
+                        DYXApplyToPlayRoot(gDYXLastPlayRoot);
+                        DYXRefreshAllPlayViews();
+                    }];
+
+        DYXTryInstallHooks();
+
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            DYXTryInstallHooks();
+            DYXInstallFloatingButton();
+        });
+    }
 }
