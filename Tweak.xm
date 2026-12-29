@@ -1,5 +1,5 @@
 // Tweak.xm
-// 抖音 iOS 「X 样式播放界面 / X 样式调节」单文件实现（纯 Objective-C++，无需 Logos）
+// 抖音 iOS 「X 样式播放界面 / X 样式调节」单文件实现（纯 Objective-C++）
 
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
@@ -228,16 +228,16 @@ static void DYXRefreshAllPlayViews(void) {
     }
 }
 
-@interface DYXAdjustPanelVC : UIViewController
-@end
-
-@implementation DYXAdjustPanelVC {
+@interface DYXAdjustPanelVC () {
     DYXElementType _current;
     UIScrollView *_tabScroll;
     NSMutableArray<UIButton *> *_tabBtns;
     UISlider *_sx, *_sy, *_ss, *_sa;
     UILabel *_lx, *_ly, *_ls, *_la;
 }
+@end
+
+@implementation DYXAdjustPanelVC
 
 - (NSArray<NSString *> *)tabTitles {
     return @[@"头像", @"昵称", @"认证蓝标", @"抖音号", @"时间属地", @"文案", @"进度条", @"互动栏"];
@@ -314,10 +314,19 @@ static void DYXRefreshAllPlayViews(void) {
     _tabScroll.contentSize = CGSizeMake(tx, 42);
 
     CGFloat sy = 106;
-    _sx = [self addSliderIn:card y:&sy title:@"左右偏移 X" min:-300 max:300 label:&_lx];
-    _sy = [self addSliderIn:card y:&sy title:@"上下偏移 Y" min:-600 max:600 label:&_ly];
-    _ss = [self addSliderIn:card y:&sy title:@"缩放比例" min:0.3 max:2.0 label:&_ls];
-    _sa = [self addSliderIn:card y:&sy title:@"透明度" min:0.0 max:1.0 label:&_la];
+    UILabel *tmpLx = nil;
+    UILabel *tmpLy = nil;
+    UILabel *tmpLs = nil;
+    UILabel *tmpLa = nil;
+
+    _sx = [self addSliderIn:card y:&sy title:@"左右偏移 X" min:-300 max:300 label:&tmpLx];
+    _lx = tmpLx;
+    _sy = [self addSliderIn:card y:&sy title:@"上下偏移 Y" min:-600 max:600 label:&tmpLy];
+    _ly = tmpLy;
+    _ss = [self addSliderIn:card y:&sy title:@"缩放比例" min:0.3 max:2.0 label:&tmpLs];
+    _ls = tmpLs;
+    _sa = [self addSliderIn:card y:&sy title:@"透明度" min:0.0 max:1.0 label:&tmpLa];
+    _la = tmpLa;
 
     [self selectType:DYXElementAvatar];
 }
@@ -327,7 +336,7 @@ static void DYXRefreshAllPlayViews(void) {
                     title:(NSString *)t
                       min:(CGFloat)mn
                       max:(CGFloat)mx
-                    label:(UILabel * __strong *)outLabel {
+                    label:(UILabel **)outLabel {
     UILabel *lab = [[UILabel alloc] initWithFrame:CGRectMake(18, *y, 200, 22)];
     lab.text = t;
     lab.textColor = [UIColor colorWithWhite:1 alpha:0.92];
@@ -340,7 +349,7 @@ static void DYXRefreshAllPlayViews(void) {
     val.font = [UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightMedium];
     val.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
     [card addSubview:val];
-    *outLabel = val;
+    if (outLabel) *outLabel = val;
 
     UISlider *sl = [[UISlider alloc] initWithFrame:CGRectMake(18, *y + 24, card.bounds.size.width - 36, 30)];
     sl.minimumValue = mn;
