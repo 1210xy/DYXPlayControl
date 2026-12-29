@@ -7,14 +7,15 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y make git perl clang lld dpkg-dev fakeroot xz-utils libplist-dev libssl-dev libxml2-dev plistutil
+          sudo apt-get install -y make git perl clang lld dpkg-dev fakeroot xz-utils \
+            libplist-dev libssl-dev libxml2-dev libplist-utils
 
       - name: Install ldid (arch-aware)
         run: |
@@ -27,11 +28,9 @@ jobs:
           else
             echo "不支持的架构: $ARCH"; exit 1
           fi
-          echo "下载地址: $LDID_URL"
           curl -Lo ldid "$LDID_URL"
           chmod +x ldid
           sudo mv ldid /usr/local/bin/ldid
-          echo "ldid 安装完成"
 
       - name: Setup Theos
         run: |
