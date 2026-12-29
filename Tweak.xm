@@ -28,6 +28,10 @@ typedef NS_ENUM(NSInteger, DYXElementType) {
     DYXElCount
 };
 
+@protocol DYXFloatPanelRefreshable <NSObject>
+- (void)refreshChannelButtons;
+@end
+
 static void DYXUpdateTwoFingerGesture(void);
 static void DYXApplyFullscreenToHierarchy(UIView *root);
 
@@ -624,7 +628,7 @@ static void DYXScanAllWindowsNow(void) {
     }
 
     if (gDYXPanelRef && [gDYXPanelRef respondsToSelector:@selector(refreshChannelButtons)]) {
-        [(id)gDYXPanelRef refreshChannelButtons];
+        [(id<DYXFloatPanelRefreshable>)gDYXPanelRef refreshChannelButtons];
     }
 }
 
@@ -660,7 +664,12 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
                 CGRect full = win ? win.bounds : UIScreen.mainScreen.bounds;
                 if ([cls isEqualToString:@"AWEFeedViewCell"]) {
                     v.frame = full;
-                    v.contentView.frame = v.bounds;
+                    if ([v respondsToSelector:NSSelectorFromString(@"contentView")]) {
+                        UIView *cv = [v valueForKey:@"contentView"];
+                        if ([cv isKindOfClass:[UIView class]]) {
+                            cv.frame = v.bounds;
+                        }
+                    }
                 } else {
                     UIView *sv = v.superview;
                     v.frame = sv ? sv.bounds : full;
