@@ -60,14 +60,6 @@ jobs:
 
           echo "Using SDK: $SDK"
 
-          LD64_PATH=$(command -v ld64.lld || command -v ld64.lld-19 || command -v ld64.lld-18 || true)
-          if [ -z "$LD64_PATH" ]; then
-            echo "ERROR: ld64.lld not found!"
-            ls -l /usr/bin/*lld* /usr/lib/llvm-*/bin/*lld* 2>/dev/null || true
-            exit 1
-          fi
-          echo "Found ld64.lld at: $LD64_PATH"
-
           clang++ -x objective-c++ \
             -target arm64-apple-ios15.0 \
             -isysroot "$SDK" \
@@ -77,7 +69,9 @@ jobs:
             -dynamiclib \
             -install_name @rpath/DYXPlayControl.dylib \
             -Wl,-undefined,dynamic_lookup \
-            --ld-path="$LD64_PATH" \
+            -Wl,-arch,arm64 \
+            -Wl,-platform_version,ios,15.0,15.0 \
+            -fuse-ld=lld \
             -o DYXPlayControl.dylib Tweak_fixed.xm 2>&1 | tee compile.log || true
 
           if grep -q "error:" compile.log; then
