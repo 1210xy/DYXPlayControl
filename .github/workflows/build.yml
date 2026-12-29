@@ -1,0 +1,40 @@
+name: Build DYXPlayControl
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: brew install ldid xz
+
+      - name: Setup Theos
+        run: |
+          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$HOME/theos/sdks"
+          cd "$HOME/theos/sdks"
+          git sparse-checkout set iPhoneOS16.5.sdk
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          echo "$HOME/theos/bin" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: |
+          make clean
+          make package FINALPACKAGE=1
+
+      - name: Collect outputs
+        run: |
+          mkdir -p output
+          cp -f packages/*.deb output/ 2>/dev/null || true
+          find .theos -name "*.dylib" -exec cp -f {} output/ \;
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DYXPlayControl
+          path: output/*
