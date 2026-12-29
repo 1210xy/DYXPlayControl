@@ -1,0 +1,9 @@
+Package: com.1210xy.dyxplaycontrol
+Name: DYXPlayControl
+Version: 0.0.1
+Architecture: iphoneos-arm
+Description: Douyin X Style Play UI
+Maintainer: 1210xy
+Author: 1210xy
+Section: Tweaks
+Depends: mobilesubstrate
