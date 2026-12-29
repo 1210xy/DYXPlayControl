@@ -1,8 +1,10 @@
 // Tweak.xm
-// 抖音 iOS 「X 样式播放界面 / X 样式调节」单文件实现
+// 抖音 iOS 「X 样式播放界面 / X 样式调节」单文件实现（纯 Objective-C++，无需 Logos）
 
 #import <UIKit/UIKit.h>
+#import <Foundation/Foundation.h>
 #import <objc/runtime.h>
+#import <dispatch/dispatch.h>
 
 static NSString * const kDYXConfigChanged = @"kDYXConfigChanged";
 
@@ -61,7 +63,8 @@ typedef NS_ENUM(NSInteger, DYXLiquidStyle) {
 @implementation DYXStore
 
 + (instancetype)shared {
-    static DYXStore *s; static dispatch_once_t once;
+    static DYXStore *s;
+    static dispatch_once_t once;
     dispatch_once(&once, ^{ s = [DYXStore new]; });
     return s;
 }
@@ -74,51 +77,85 @@ typedef NS_ENUM(NSInteger, DYXLiquidStyle) {
     [[NSNotificationCenter defaultCenter] postNotificationName:kDYXConfigChanged object:nil];
 }
 
-- (BOOL)xEnabled { id v=[[self ud] objectForKey:@"dyx_enable"]; return v?[v boolValue]:YES; }
-- (void)setXEnabled:(BOOL)v { [[self ud] setBool:v forKey:@"dyx_enable"]; [self notify]; }
+- (BOOL)xEnabled {
+    id v = [[self ud] objectForKey:@"dyx_enable"];
+    return v ? [v boolValue] : YES;
+}
+- (void)setXEnabled:(BOOL)v {
+    [[self ud] setBool:v forKey:@"dyx_enable"];
+    [self notify];
+}
 
 - (NSInteger)followStyle { return [[self ud] integerForKey:@"dyx_follow_style"]; }
-- (void)setFollowStyle:(NSInteger)v { [[self ud] setInteger:v forKey:@"dyx_follow_style"]; [self notify]; }
+- (void)setFollowStyle:(NSInteger)v {
+    [[self ud] setInteger:v forKey:@"dyx_follow_style"];
+    [self notify];
+}
 
 - (NSInteger)liquidStyle { return [[self ud] integerForKey:@"dyx_liquid_style"]; }
-- (void)setLiquidStyle:(NSInteger)v { [[self ud] setInteger:v forKey:@"dyx_liquid_style"]; [self notify]; }
+- (void)setLiquidStyle:(NSInteger)v {
+    [[self ud] setInteger:v forKey:@"dyx_liquid_style"];
+    [self notify];
+}
 
 - (BOOL)avatarLiquid { return [[self ud] boolForKey:@"dyx_avatar_liquid"]; }
-- (void)setAvatarLiquid:(BOOL)v { [[self ud] setBool:v forKey:@"dyx_avatar_liquid"]; [self notify]; }
+- (void)setAvatarLiquid:(BOOL)v {
+    [[self ud] setBool:v forKey:@"dyx_avatar_liquid"];
+    [self notify];
+}
 
 - (NSString *)bottomIconStyle {
-    NSString *s=[[self ud] stringForKey:@"dyx_bottom_icon_style"];
-    return s.length?s:@"Ins 经典样式";
+    NSString *s = [[self ud] stringForKey:@"dyx_bottom_icon_style"];
+    return s.length ? s : @"Ins 经典样式";
 }
-- (void)setBottomIconStyle:(NSString *)v { [[self ud] setObject:v?:@"Ins 经典样式" forKey:@"dyx_bottom_icon_style"]; [self notify]; }
+- (void)setBottomIconStyle:(NSString *)v {
+    [[self ud] setObject:(v ?: @"Ins 经典样式") forKey:@"dyx_bottom_icon_style"];
+    [self notify];
+}
 
 - (BOOL)nickRightIcon { return [[self ud] boolForKey:@"dyx_nick_right_icon"]; }
-- (void)setNickRightIcon:(BOOL)v { [[self ud] setBool:v forKey:@"dyx_nick_right_icon"]; [self notify]; }
+- (void)setNickRightIcon:(BOOL)v {
+    [[self ud] setBool:v forKey:@"dyx_nick_right_icon"];
+    [self notify];
+}
 
 - (CGFloat)offsetX:(DYXElementType)t {
-    id v=[[self ud] objectForKey:[[self prefix:t] stringByAppendingString:@"x"]];
-    return v?[v doubleValue]:0;
+    id v = [[self ud] objectForKey:[[self prefix:t] stringByAppendingString:@"x"]];
+    return v ? [v doubleValue] : 0;
 }
 - (CGFloat)offsetY:(DYXElementType)t {
-    id v=[[self ud] objectForKey:[[self prefix:t] stringByAppendingString:@"y"]];
-    return v?[v doubleValue]:0;
+    id v = [[self ud] objectForKey:[[self prefix:t] stringByAppendingString:@"y"]];
+    return v ? [v doubleValue] : 0;
 }
 - (CGFloat)scale:(DYXElementType)t {
-    id v=[[self ud] objectForKey:[[self prefix:t] stringByAppendingString:@"s"]];
-    return v?[v doubleValue]:1.0;
+    id v = [[self ud] objectForKey:[[self prefix:t] stringByAppendingString:@"s"]];
+    return v ? [v doubleValue] : 1.0;
 }
 - (CGFloat)alpha:(DYXElementType)t {
-    id v=[[self ud] objectForKey:[[self prefix:t] stringByAppendingString:@"a"]];
-    return v?[v doubleValue]:1.0;
+    id v = [[self ud] objectForKey:[[self prefix:t] stringByAppendingString:@"a"]];
+    return v ? [v doubleValue] : 1.0;
 }
 
-- (void)setOffsetX:(CGFloat)v type:(DYXElementType)t { [[self ud] setDouble:v forKey:[[self prefix:t] stringByAppendingString:@"x"]]; [self notify]; }
-- (void)setOffsetY:(CGFloat)v type:(DYXElementType)t { [[self ud] setDouble:v forKey:[[self prefix:t] stringByAppendingString:@"y"]]; [self notify]; }
-- (void)setScale:(CGFloat)v type:(DYXElementType)t { [[self ud] setDouble:v forKey:[[self prefix:t] stringByAppendingString:@"s"]]; [self notify]; }
-- (void)setAlpha:(CGFloat)v type:(DYXElementType)t { [[self ud] setDouble:v forKey:[[self prefix:t] stringByAppendingString:@"a"]]; [self notify]; }
+- (void)setOffsetX:(CGFloat)v type:(DYXElementType)t {
+    [[self ud] setDouble:v forKey:[[self prefix:t] stringByAppendingString:@"x"]];
+    [self notify];
+}
+- (void)setOffsetY:(CGFloat)v type:(DYXElementType)t {
+    [[self ud] setDouble:v forKey:[[self prefix:t] stringByAppendingString:@"y"]];
+    [self notify];
+}
+- (void)setScale:(CGFloat)v type:(DYXElementType)t {
+    [[self ud] setDouble:v forKey:[[self prefix:t] stringByAppendingString:@"s"]];
+    [self notify];
+}
+- (void)setAlpha:(CGFloat)v type:(DYXElementType)t {
+    [[self ud] setDouble:v forKey:[[self prefix:t] stringByAppendingString:@"a"]];
+    [self notify];
+}
 
 - (void)resetType:(DYXElementType)t {
-    NSUserDefaults *ud=[self ud]; NSString *p=[self prefix:t];
+    NSUserDefaults *ud = [self ud];
+    NSString *p = [self prefix:t];
     [ud removeObjectForKey:[p stringByAppendingString:@"x"]];
     [ud removeObjectForKey:[p stringByAppendingString:@"y"]];
     [ud removeObjectForKey:[p stringByAppendingString:@"s"]];
@@ -127,8 +164,9 @@ typedef NS_ENUM(NSInteger, DYXLiquidStyle) {
 }
 
 - (void)resetAll {
-    for (DYXElementType t=0; t<DYXElementCount; t++) {
-        NSUserDefaults *ud=[self ud]; NSString *p=[self prefix:t];
+    for (DYXElementType t = 0; t < DYXElementCount; t++) {
+        NSUserDefaults *ud = [self ud];
+        NSString *p = [self prefix:t];
         [ud removeObjectForKey:[p stringByAppendingString:@"x"]];
         [ud removeObjectForKey:[p stringByAppendingString:@"y"]];
         [ud removeObjectForKey:[p stringByAppendingString:@"s"]];
@@ -138,8 +176,8 @@ typedef NS_ENUM(NSInteger, DYXLiquidStyle) {
 }
 
 - (void)syncTypeToAll:(DYXElementType)t {
-    CGFloat x=[self offsetX:t], y=[self offsetY:t], s=[self scale:t], a=[self alpha:t];
-    for (DYXElementType i=0; i<DYXElementCount; i++) {
+    CGFloat x = [self offsetX:t], y = [self offsetY:t], s = [self scale:t], a = [self alpha:t];
+    for (DYXElementType i = 0; i < DYXElementCount; i++) {
         [[self ud] setDouble:x forKey:[[self prefix:i] stringByAppendingString:@"x"]];
         [[self ud] setDouble:y forKey:[[self prefix:i] stringByAppendingString:@"y"]];
         [[self ud] setDouble:s forKey:[[self prefix:i] stringByAppendingString:@"s"]];
@@ -209,7 +247,7 @@ static void DYXRefreshAllPlayViews(void) {
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.clearColor;
 
-    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(12, 60, self.view.bounds.size.width-24, 360)];
+    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(12, 60, self.view.bounds.size.width - 24, 360)];
     card.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     card.backgroundColor = [UIColor colorWithWhite:0.16 alpha:0.82];
     card.layer.cornerRadius = 24;
@@ -218,13 +256,13 @@ static void DYXRefreshAllPlayViews(void) {
 
     UIVisualEffectView *blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
     blur.frame = card.bounds;
-    blur.autoresizingMask = UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    blur.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [card insertSubview:blur atIndex:0];
 
-    UIView *handle = [[UIView alloc] initWithFrame:CGRectMake(card.bounds.size.width/2-18, 8, 36, 4)];
+    UIView *handle = [[UIView alloc] initWithFrame:CGRectMake(card.bounds.size.width / 2 - 18, 8, 36, 4)];
     handle.backgroundColor = [UIColor colorWithWhite:1 alpha:0.4];
     handle.layer.cornerRadius = 2;
-    handle.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin|UIViewAutoresizingFlexibleRightMargin;
+    handle.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
     [card addSubview:handle];
 
     UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(16, 22, 110, 28)];
@@ -235,10 +273,10 @@ static void DYXRefreshAllPlayViews(void) {
 
     NSArray *topTitles = @[@"首页", @"全部同步", @"全重置", @"重置", @"完成"];
     CGFloat bx = card.bounds.size.width - 12;
-    for (NSInteger i=topTitles.count-1; i>=0; i--) {
+    for (NSInteger i = topTitles.count - 1; i >= 0; i--) {
         NSString *t = topTitles[i];
         UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
-        CGFloat w = (i==0)?46:60;
+        CGFloat w = (i == 0) ? 46 : 60;
         bx -= w;
         btn.frame = CGRectMake(bx, 20, w, 30);
         btn.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16];
@@ -260,9 +298,9 @@ static void DYXRefreshAllPlayViews(void) {
     _tabBtns = [NSMutableArray array];
     NSArray *titles = [self tabTitles];
     CGFloat tx = 12;
-    for (NSInteger i=0; i<titles.count; i++) {
+    for (NSInteger i = 0; i < titles.count; i++) {
         UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-        CGFloat w = [titles[i] length]*15 + 24;
+        CGFloat w = [titles[i] length] * 15 + 24;
         b.frame = CGRectMake(tx, 4, w, 32);
         b.layer.cornerRadius = 16;
         [b setTitle:titles[i] forState:UIControlStateNormal];
@@ -284,14 +322,19 @@ static void DYXRefreshAllPlayViews(void) {
     [self selectType:DYXElementAvatar];
 }
 
-- (UISlider *)addSliderIn:(UIView *)card y:(CGFloat *)y title:(NSString *)t min:(CGFloat)mn max:(CGFloat)mx label:(UILabel **)outLabel {
+- (UISlider *)addSliderIn:(UIView *)card
+                        y:(CGFloat *)y
+                    title:(NSString *)t
+                      min:(CGFloat)mn
+                      max:(CGFloat)mx
+                    label:(UILabel * __strong *)outLabel {
     UILabel *lab = [[UILabel alloc] initWithFrame:CGRectMake(18, *y, 200, 22)];
     lab.text = t;
     lab.textColor = [UIColor colorWithWhite:1 alpha:0.92];
     lab.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
     [card addSubview:lab];
 
-    UILabel *val = [[UILabel alloc] initWithFrame:CGRectMake(card.bounds.size.width-100, *y, 82, 22)];
+    UILabel *val = [[UILabel alloc] initWithFrame:CGRectMake(card.bounds.size.width - 100, *y, 82, 22)];
     val.textAlignment = NSTextAlignmentRight;
     val.textColor = [UIColor colorWithWhite:1 alpha:0.95];
     val.font = [UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightMedium];
@@ -299,7 +342,7 @@ static void DYXRefreshAllPlayViews(void) {
     [card addSubview:val];
     *outLabel = val;
 
-    UISlider *sl = [[UISlider alloc] initWithFrame:CGRectMake(18, *y+24, card.bounds.size.width-36, 30)];
+    UISlider *sl = [[UISlider alloc] initWithFrame:CGRectMake(18, *y + 24, card.bounds.size.width - 36, 30)];
     sl.minimumValue = mn;
     sl.maximumValue = mx;
     sl.autoresizingMask = UIViewAutoresizingFlexibleWidth;
@@ -315,35 +358,39 @@ static void DYXRefreshAllPlayViews(void) {
     for (UIButton *b in _tabBtns) {
         BOOL sel = (b.tag == t);
         b.backgroundColor = sel ? UIColor.whiteColor : [UIColor colorWithWhite:1 alpha:0.14];
-        [b setTitleColor:sel ? UIColor.blackColor : UIColor.whiteColor forState:UIControlStateNormal];
+        [b setTitleColor:(sel ? UIColor.blackColor : UIColor.whiteColor) forState:UIControlStateNormal];
     }
-    DYXStore *st=[DYXStore shared];
-    _sx.value=[st offsetX:t]; _sy.value=[st offsetY:t];
-    _ss.value=[st scale:t]; _sa.value=[st alpha:t];
+    DYXStore *st = [DYXStore shared];
+    _sx.value = [st offsetX:t];
+    _sy.value = [st offsetY:t];
+    _ss.value = [st scale:t];
+    _sa.value = [st alpha:t];
     [self updateLabels];
 }
 
 - (void)updateLabels {
     _lx.text = [NSString stringWithFormat:@"%.0f pt", _sx.value];
     _ly.text = [NSString stringWithFormat:@"%.0f pt", _sy.value];
-    _ls.text = [NSString stringWithFormat:@"%.0f%%", _ss.value*100];
-    _la.text = [NSString stringWithFormat:@"%.0f%%", _sa.value*100];
+    _ls.text = [NSString stringWithFormat:@"%.0f%%", _ss.value * 100];
+    _la.text = [NSString stringWithFormat:@"%.0f%%", _sa.value * 100];
 }
 
 - (void)sliderChange:(UISlider *)sl {
-    DYXStore *st=[DYXStore shared];
-    if (sl==_sx) [st setOffsetX:sl.value type:_current];
-    else if (sl==_sy) [st setOffsetY:sl.value type:_current];
-    else if (sl==_ss) [st setScale:sl.value type:_current];
-    else if (sl==_sa) [st setAlpha:sl.value type:_current];
+    DYXStore *st = [DYXStore shared];
+    if (sl == _sx) [st setOffsetX:sl.value type:_current];
+    else if (sl == _sy) [st setOffsetY:sl.value type:_current];
+    else if (sl == _ss) [st setScale:sl.value type:_current];
+    else if (sl == _sa) [st setAlpha:sl.value type:_current];
     [self updateLabels];
     DYXRefreshAllPlayViews();
 }
 
-- (void)tabTap:(UIButton *)b { [self selectType:(DYXElementType)b.tag]; }
+- (void)tabTap:(UIButton *)b {
+    [self selectType:(DYXElementType)b.tag];
+}
 
 - (void)topTap:(UIButton *)b {
-    DYXStore *st=[DYXStore shared];
+    DYXStore *st = [DYXStore shared];
     switch (b.tag) {
         case 0: [st applyTopLeftPreset]; [self selectType:_current]; break;
         case 1: [st syncTypeToAll:_current]; break;
@@ -367,7 +414,9 @@ static void DYXRefreshAllPlayViews(void) {
     self.tableView.backgroundColor = [UIColor colorWithWhite:0.08 alpha:1];
 }
 
-- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)sec { return 8; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)sec {
+    return 8;
+}
 
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
@@ -375,7 +424,7 @@ static void DYXRefreshAllPlayViews(void) {
     cell.textLabel.textColor = UIColor.whiteColor;
     cell.detailTextLabel.textColor = [UIColor colorWithWhite:1 alpha:0.6];
 
-    DYXStore *st=[DYXStore shared];
+    DYXStore *st = [DYXStore shared];
     switch (ip.row) {
         case 0: {
             cell.textLabel.text = @"启用 X 样式播放界面";
@@ -543,7 +592,7 @@ static const NSInteger kDYXFloatTag = 0xD7A1001;
     self.center = CGPointMake(self.lastPanPoint.x + tr.x, self.lastPanPoint.y + tr.y);
     if (pan.state == UIGestureRecognizerStateEnded && self.superview) {
         CGRect b = self.superview.bounds;
-        CGFloat x = MIN(MAX(self.center.x, self.bounds.size.width/2), b.size.width - self.bounds.size.width/2);
+        CGFloat x = MIN(MAX(self.center.x, self.bounds.size.width / 2), b.size.width - self.bounds.size.width / 2);
         CGFloat y = MIN(MAX(self.center.y, 80), b.size.height - 80);
         self.center = CGPointMake(x, y);
     }
@@ -628,6 +677,8 @@ static IMP gOrigAWEViewDidLayout = NULL;
 static IMP gOrigMakeKeyAndVisible = NULL;
 static IMP gOrigDidBecomeKeyWindow = NULL;
 
+static void DYXTryInstallHooks(void);
+
 static void DYXHooked_viewDidLayoutSubviews(id self, SEL _cmd) {
     if (gOrigAWEViewDidLayout) {
         ((void (*)(id, SEL))gOrigAWEViewDidLayout)(self, _cmd);
@@ -643,6 +694,7 @@ static void DYXHooked_makeKeyAndVisible(id self, SEL _cmd) {
     if (gOrigMakeKeyAndVisible) {
         ((void (*)(id, SEL))gOrigMakeKeyAndVisible)(self, _cmd);
     }
+    DYXTryInstallHooks();
     DYXInstallFloatingButton();
 }
 
@@ -650,6 +702,7 @@ static void DYXHooked_didBecomeKeyWindow(id self, SEL _cmd) {
     if (gOrigDidBecomeKeyWindow) {
         ((void (*)(id, SEL))gOrigDidBecomeKeyWindow)(self, _cmd);
     }
+    DYXTryInstallHooks();
     DYXInstallFloatingButton();
 }
 
