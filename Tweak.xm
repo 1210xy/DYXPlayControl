@@ -28,6 +28,9 @@ typedef NS_ENUM(NSInteger, DYXElementType) {
     DYXElCount
 };
 
+static void DYXUpdateTwoFingerGesture(void);
+static void DYXApplyFullscreenToHierarchy(UIView *root);
+
 #pragma mark - Store
 
 @interface DYXStore : NSObject
@@ -374,7 +377,6 @@ static void DYXApplyInteractionStack(UIView *stackView) {
         UIView *item = sorted[i];
         DYXElementType type = (DYXElementType)-1;
 
-        // 先按文本/类名识别
         NSString *foundText = nil;
         NSMutableArray *s2 = [NSMutableArray arrayWithObject:item];
         while (s2.count > 0) {
@@ -457,7 +459,6 @@ static void DYXApplyBottomBar(UIView *bar) {
     DYXSetForcedHidden(bar, hideAll);
     if (hideAll) return;
 
-    // 收集底栏槽位
     NSMutableArray *candidates = [NSMutableArray array];
     NSMutableArray *stack = [NSMutableArray arrayWithObject:bar];
     while (stack.count > 0) {
@@ -473,7 +474,6 @@ static void DYXApplyBottomBar(UIView *bar) {
         for (UIView *sub in v.subviews) [stack addObject:sub];
     }
 
-    // 去重：去掉被另一个候选包含的子视图
     NSMutableArray *filtered = [NSMutableArray array];
     for (UIView *v in candidates) {
         BOOL contained = NO;
@@ -550,7 +550,6 @@ static void DYXHandleNicknameInProfileContainer(UIView *container) {
     DYXStore *st = [DYXStore shared];
     BOOL hide = [st cleanMode] || [st hideDescMusic];
 
-    // 找一个非空的昵称 UILabel/YYLabel
     UIView *nickLabel = nil;
     NSMutableArray *stack = [NSMutableArray arrayWithObject:container];
     while (stack.count > 0) {
@@ -560,7 +559,6 @@ static void DYXHandleNicknameInProfileContainer(UIView *container) {
         if (t.length > 0 && ![t isEqualToString:@"关注"] && ![t isEqualToString:@"已关注"] &&
             ![t isEqualToString:@"直播中"] && ![t containsString:@"你的关注"]) {
             if ([v isKindOfClass:[UILabel class]] || [v respondsToSelector:@selector(text)]) {
-                // 排除很短的按钮文字，优先较长昵称
                 if (t.length >= 2) {
                     nickLabel = v;
                     break;
@@ -573,8 +571,6 @@ static void DYXHandleNicknameInProfileContainer(UIView *container) {
     if (nickLabel) {
         DYXSetForcedHidden(nickLabel, hide);
         DYXApplyTransformToView(nickLabel, DYXElNickname);
-    } else {
-        // 兜底：不动整个容器，避免头像跟着动
     }
 }
 
@@ -717,7 +713,6 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
         _tabBtns = [NSMutableArray array];
         _topChannelBtns = [NSMutableArray array];
 
-        // Header
         UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, frame.size.width, 40)];
         header.backgroundColor = [UIColor colorWithWhite:0.2 alpha:0.9];
         [self addSubview:header];
@@ -739,7 +734,6 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
         UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(headerPan:)];
         [header addGestureRecognizer:pan];
 
-        // Tabs
         CGFloat y = 44;
         _tabScroll = [[UIScrollView alloc] initWithFrame:CGRectMake(0, y, frame.size.width, 34)];
         _tabScroll.showsHorizontalScrollIndicator = NO;
@@ -762,16 +756,33 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
         }
         _tabScroll.contentSize = CGSizeMake(tx, 34);
 
-        // Sliders
         CGFloat sy = y + 38;
-        _sLeft  = [self addSliderRowAt:&sy title:@"左移" min:0 max:1000 valueLabel:&_lLeft];
-        _sRight = [self addSliderRowAt:&sy title:@"右移" min:0 max:1000 valueLabel:&_lRight];
-        _sUp    = [self addSliderRowAt:&sy title:@"上移" min:0 max:1000 valueLabel:&_lUp];
-        _sDown  = [self addSliderRowAt:&sy title:@"下移" min:0 max:1000 valueLabel:&_lDown];
-        _sScale = [self addSliderRowAt:&sy title:@"缩放" min:0.3 max:2.0 valueLabel:&_lScale];
-        _sAlpha = [self addSliderRowAt:&sy title:@"透明" min:0.0 max:1.0 valueLabel:&_lAlpha];
+        UILabel *tmpL = nil;
 
-        // Action buttons
+        _sLeft = [self addSliderRowAt:&sy title:@"左移" min:0 max:1000 valueLabel:&tmpL];
+        _lLeft = tmpL;
+        tmpL = nil;
+
+        _sRight = [self addSliderRowAt:&sy title:@"右移" min:0 max:1000 valueLabel:&tmpL];
+        _lRight = tmpL;
+        tmpL = nil;
+
+        _sUp = [self addSliderRowAt:&sy title:@"上移" min:0 max:1000 valueLabel:&tmpL];
+        _lUp = tmpL;
+        tmpL = nil;
+
+        _sDown = [self addSliderRowAt:&sy title:@"下移" min:0 max:1000 valueLabel:&tmpL];
+        _lDown = tmpL;
+        tmpL = nil;
+
+        _sScale = [self addSliderRowAt:&sy title:@"缩放" min:0.3 max:2.0 valueLabel:&tmpL];
+        _lScale = tmpL;
+        tmpL = nil;
+
+        _sAlpha = [self addSliderRowAt:&sy title:@"透明" min:0.0 max:1.0 valueLabel:&tmpL];
+        _lAlpha = tmpL;
+        tmpL = nil;
+
         UIButton *resetCur = [UIButton buttonWithType:UIButtonTypeSystem];
         resetCur.frame = CGRectMake(10, sy + 2, 90, 26);
         resetCur.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16];
@@ -792,7 +803,6 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
         [resetAll addTarget:self action:@selector(resetAllAction) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:resetAll];
 
-        // Switch scroll
         _switchScroll = [[UIScrollView alloc] initWithFrame:CGRectMake(0, sy + 32, frame.size.width, frame.size.height - (sy + 32))];
         [self addSubview:_switchScroll];
 
@@ -828,7 +838,6 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
             swy += 32;
         }
 
-        // 顶栏频道区
         UILabel *chLabel = [[UILabel alloc] initWithFrame:CGRectMake(12, swy + 4, 160, 20)];
         chLabel.text = @"顶栏频道隐藏：";
         chLabel.textColor = [UIColor colorWithWhite:1 alpha:0.75];
@@ -946,7 +955,6 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
     else if (idx == 6) [st setFullscreenPlay:sw.on];
     else if (idx == 7) {
         [st setTwoFingerGesture:sw.on];
-        extern void DYXUpdateTwoFingerGesture(void);
         DYXUpdateTwoFingerGesture();
     }
     DYXScanAllWindowsNow();
@@ -964,7 +972,6 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
         titles = @[@"频道1", @"频道2", @"频道3", @"频道4", @"频道5", @"频道6"];
     }
 
-    // 放在 switchScroll 底部附近
     CGFloat baseY = 0;
     for (UIView *v in _switchScroll.subviews) {
         if ([v isKindOfClass:[UISwitch class]]) {
@@ -1102,7 +1109,7 @@ static void DYXInstallFloatingButton(void) {
 }
 @end
 
-void DYXUpdateTwoFingerGesture(void) {
+static void DYXUpdateTwoFingerGesture(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         UIWindow *w = DYXKeyWindow();
         if (!w) return;
