@@ -14,7 +14,14 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y make git perl clang lld ldid dpkg-dev fakeroot xz-utils libplist-dev libssl-dev libxml2-dev libz3-dev
+          sudo apt-get install -y make git perl clang lld dpkg-dev fakeroot xz-utils libplist-dev libssl-dev libxml2-dev
+
+      - name: Install ldid from upstream
+        run: |
+          curl -Lo ldid https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64
+          chmod +x ldid
+          sudo mv ldid /usr/local/bin/ldid
+          ldid -v
 
       - name: Setup Theos
         run: |
@@ -25,7 +32,7 @@ jobs:
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
           echo "$HOME/theos/bin" >> "$GITHUB_PATH"
 
-      - name: Build
+      - name: Build tweak
         run: |
           make clean
           make package FINALPACKAGE=1 ARCHS=arm64
