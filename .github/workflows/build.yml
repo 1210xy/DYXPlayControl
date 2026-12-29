@@ -34,10 +34,19 @@ jobs:
 
       - name: Setup Theos
         run: |
+          # 克隆 Theos 主仓库
           git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
-          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$HOME/theos/sdks"
-          cd "$HOME/theos/sdks"
+          
+          # 将 SDK 克隆到临时目录
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git /tmp/sdks
+          cd /tmp/sdks
           git sparse-checkout set iPhoneOS16.5.sdk
+          
+          # 将需要的 SDK 拷贝到 Theos 目录
+          mkdir -p "$HOME/theos/sdks"
+          cp -R /tmp/sdks/*.sdk "$HOME/theos/sdks/"
+          
+          # 配置环境变量
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
           echo "$HOME/theos/bin" >> "$GITHUB_PATH"
 
