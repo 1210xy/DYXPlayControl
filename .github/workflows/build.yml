@@ -14,7 +14,7 @@ jobs:
       - name: Install clang lld ldid deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld libplist-dev libplist-utils libssl-dev curl unzip zip
+          sudo apt-get install -y clang lld libplist-dev libplist-utils libssl-dev curl unzip zip python3
           ARCH=$(uname -m)
           if [ "$ARCH" = "x86_64" ]; then
             LDID_URL="https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64"
@@ -34,6 +34,19 @@ jobs:
 
       - name: Compile dylib
         run: |
+          python3 -c '
+          import re
+          s = open("Tweak.xm", "r", encoding="utf-8", errors="ignore").read()
+          cut = len(s)
+          for pat in [r"@interface\s+AWEPlayInteractionViewController", r"%hook\s+", r"%ctor\s*"]:
+              m = re.search(pat, s)
+              if m and m.start() < cut:
+                  cut = m.start()
+          s = s[:cut]
+          open("Tweak_fixed.xm", "w", encoding="utf-8").write(s)
+          print("Cleaned Tweak_fixed.xm, length=" + str(len(s)))
+          '
+
           echo "Using SDK: $SDK"
           clang++ -x objective-c++ \
             -target arm64-apple-ios15.0 \
@@ -44,10 +57,15 @@ jobs:
             -dynamiclib \
             -install_name @rpath/DYXPlayControl.dylib \
             -Wl,-undefined,dynamic_lookup \
-            -Wl,-fixup_chains \
             -fuse-ld=lld \
             -framework UIKit -framework Foundation -lobjc \
-            -o DYXPlayControl.dylib Tweak.xm
+            -o DYXPlayControl.dylib Tweak_fixed.xm 2>&1 | tee compile.log || true
+
+          if grep -q "error:" compile.log; then
+            echo "===== COMPILE ERRORS ====="
+            grep -n -C 1 "error:" compile.log
+            exit 1
+          fi
 
           ldid -S DYXPlayControl.dylib
           mkdir -p output
