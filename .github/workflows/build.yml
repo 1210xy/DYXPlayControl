@@ -7,21 +7,21 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y make git perl clang lld dpkg-dev fakeroot xz-utils libplist-dev libssl-dev libxml2-dev
+          sudo apt-get install -y make git perl clang lld dpkg-dev fakeroot xz-utils libplist-dev libssl-dev libxml2-dev plistutil
 
-      - name: Install ldid from upstream
+      - name: Install ldid (arch-aware)
         run: |
-          curl -Lo ldid https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64
+          ARCH=$(uname -m)
+          curl -Lo ldid "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_${ARCH}"
           chmod +x ldid
           sudo mv ldid /usr/local/bin/ldid
-          ldid -v
 
       - name: Setup Theos
         run: |
