@@ -24,7 +24,6 @@ jobs:
           curl -Lo ldid "$LDID_URL"
           chmod +x ldid
           sudo mv ldid /usr/local/bin/ldid
-          which ld64.lld || ls -l /usr/bin/*lld*
 
       - name: Download iOS SDK
         run: |
@@ -41,11 +40,12 @@ jobs:
             -isysroot "$SDK" \
             -F"$SDK/System/Library/Frameworks" \
             -I"$SDK/usr/include" \
-            -fobjc-arc -fblocks \
+            -fobjc-arc -fblocks -fobjc-runtime=ios-15.0 \
             -dynamiclib \
             -install_name @rpath/DYXPlayControl.dylib \
             -Wl,-undefined,dynamic_lookup \
             -fuse-ld=lld \
+            -framework UIKit -framework Foundation \
             -o DYXPlayControl.dylib Tweak.xm
 
           ldid -S DYXPlayControl.dylib
