@@ -1,5 +1,5 @@
 // Tweak.xm
-// DYXPlayControl v5.1 - 双指长按呼出(隐藏X球) + 事件触发黑屏保护 + 配置导出/恢复
+// DYXPlayControl v5.2 - 双指长按呼出(隐藏X球) + 事件触发黑屏保护 + 配置导出/恢复
 
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
@@ -1020,129 +1020,7 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
     }
 }
 
-#pragma mark - Picking
-
-static BOOL DYXViewOrAncestorIsPlugin(UIView *v) {
-    UIView *cur = v;
-    for (int i = 0; i < 6 && cur; i++) {
-        NSString *cls = NSStringFromClass(cur.class);
-        if ([cls hasPrefix:@"DYX"]) return YES;
-        cur = cur.superview;
-    }
-    return NO;
-}
-
-static UIView *DYXPickTargetAtPoint(CGPoint pt) {
-    NSArray *wins = UIApplication.sharedApplication.windows;
-    for (NSInteger i = (NSInteger)wins.count - 1; i >= 0; i--) {
-        UIWindow *w = wins[i];
-        if (!w.isHidden && w.alpha > 0.01 && CGRectContainsPoint(w.bounds, pt)) {
-            UIView *hit = [w hitTest:pt withEvent:nil];
-            if (!hit) continue;
-            if (DYXViewOrAncestorIsPlugin(hit)) continue;
-            if (DYXIsProtectedVideoContainer(hit)) return nil;
-
-            UIView *cur = hit;
-            for (int depth = 0; depth < 4 && cur; depth++) {
-                if (DYXViewOrAncestorIsPlugin(cur)) return nil;
-                if (!DYXIsProtectedVideoContainer(cur) && !DYXContainsVideoView(cur)) {
-                    NSString *cls = NSStringFromClass(cur.class);
-                    BOOL candidate = NO;
-                    if ([cur isKindOfClass:[UIImageView class]] ||
-                        [cur isKindOfClass:[UIButton class]] ||
-                        [cur isKindOfClass:[UILabel class]] ||
-                        [cls isEqualToString:@"YYLabel"] ||
-                        DYXIsProgressClass(cls) ||
-                        [cls isEqualToString:@"AWEBaseElementView"] ||
-                        [cls containsString:@"TabItemView"] ||
-                        [cls containsString:@"TabBarGeneralButton"]) {
-                        candidate = YES;
-                    }
-                    if (candidate && cur.frame.size.width >= 4 && cur.frame.size.height >= 4 &&
-                        cur.frame.size.width <= 440 && cur.frame.size.height <= 300) {
-                        return cur;
-                    }
-                }
-                cur = cur.superview;
-            }
-            return nil;
-        }
-    }
-    return nil;
-}
-
-@interface DYXGestureProxy : NSObject <UIGestureRecognizerDelegate>
-+ (instancetype)shared;
-- (void)handleTwoFinger:(UILongPressGestureRecognizer *)lp;
-- (void)handlePickTap:(UITapGestureRecognizer *)tap;
-@end
-
-@implementation DYXGestureProxy
-+ (instancetype)shared {
-    static DYXGestureProxy *p;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ p = [DYXGestureProxy new]; });
-    return p;
-}
-- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
-    return YES;
-}
-- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldReceiveTouch:(UITouch *)touch {
-    if (DYXViewOrAncestorIsPlugin(touch.view)) return NO;
-    return YES;
-}
-- (void)handleTwoFinger:(UILongPressGestureRecognizer *)lp {
-    if (lp.state != UIGestureRecognizerStateBegan) return;
-    UIWindow *win = DYXKeyWindow();
-    if (!win) return;
-    DYXFloatPanelView *panel = [DYXFloatPanelView sharedPanel];
-    if (panel.superview != win) [win addSubview:panel];
-    panel.hidden = !panel.hidden;
-    if (!panel.hidden) {
-        [win bringSubviewToFront:panel];
-        [panel refreshChannelButtons];
-        [panel updatePickLabel];
-        DYXScanAllWindowsNow();
-    }
-}
-- (void)handlePickTap:(UITapGestureRecognizer *)tap {
-    if (![[DYXStore shared] pickMode]) return;
-    UIWindow *win = tap.view.window;
-    if (!win) return;
-    CGPoint pt = [tap locationInView:win];
-    UIView *target = DYXPickTargetAtPoint(pt);
-    if (target) {
-        gDYXFreeTarget = target;
-        DYXScanAllWindowsNow();
-    }
-}
-@end
-
-static void DYXEnsurePickGestureOnWindow(UIWindow *w) {
-    if (!w) return;
-    UITapGestureRecognizer *tap = objc_getAssociatedObject(w, kDYXPickTapKey);
-    if (!tap) {
-        tap = [[UITapGestureRecognizer alloc] initWithTarget:[DYXGestureProxy shared]
-                                                      action:@selector(handlePickTap:)];
-        tap.numberOfTapsRequired = 1;
-        tap.delegate = [DYXGestureProxy shared];
-        tap.cancelsTouchesInView = YES;
-        [w addGestureRecognizer:tap];
-        objc_setAssociatedObject(w, kDYXPickTapKey, tap, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    BOOL enabled = [[DYXStore shared] enabled] && [[DYXStore shared] pickMode];
-    tap.enabled = enabled;
-}
-
-static void DYXUpdatePickGesture(void) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        for (UIWindow *w in UIApplication.sharedApplication.windows) {
-            DYXEnsurePickGestureOnWindow(w);
-        }
-    });
-}
-
-#pragma mark - Floating Panel UI
+#pragma mark - Floating Panel UI (moved before GestureProxy)
 
 @interface DYXFloatPanelView : UIView <DYXFloatPanelRefreshable> {
     DYXElementType _current;
@@ -1156,6 +1034,10 @@ static void DYXUpdatePickGesture(void) {
     NSMutableArray *_topChannelBtns;
     CGPoint _lastPanPoint;
 }
++ (instancetype)sharedPanel;
+- (void)refreshChannelButtons;
+- (void)updatePickLabel;
+- (void)showStatus:(NSString *)msg;
 @end
 
 @implementation DYXFloatPanelView
@@ -1574,6 +1456,128 @@ static void DYXUpdatePickGesture(void) {
 }
 
 @end
+
+#pragma mark - Picking
+
+static BOOL DYXViewOrAncestorIsPlugin(UIView *v) {
+    UIView *cur = v;
+    for (int i = 0; i < 6 && cur; i++) {
+        NSString *cls = NSStringFromClass(cur.class);
+        if ([cls hasPrefix:@"DYX"]) return YES;
+        cur = cur.superview;
+    }
+    return NO;
+}
+
+static UIView *DYXPickTargetAtPoint(CGPoint pt) {
+    NSArray *wins = UIApplication.sharedApplication.windows;
+    for (NSInteger i = (NSInteger)wins.count - 1; i >= 0; i--) {
+        UIWindow *w = wins[i];
+        if (!w.isHidden && w.alpha > 0.01 && CGRectContainsPoint(w.bounds, pt)) {
+            UIView *hit = [w hitTest:pt withEvent:nil];
+            if (!hit) continue;
+            if (DYXViewOrAncestorIsPlugin(hit)) continue;
+            if (DYXIsProtectedVideoContainer(hit)) return nil;
+
+            UIView *cur = hit;
+            for (int depth = 0; depth < 4 && cur; depth++) {
+                if (DYXViewOrAncestorIsPlugin(cur)) return nil;
+                if (!DYXIsProtectedVideoContainer(cur) && !DYXContainsVideoView(cur)) {
+                    NSString *cls = NSStringFromClass(cur.class);
+                    BOOL candidate = NO;
+                    if ([cur isKindOfClass:[UIImageView class]] ||
+                        [cur isKindOfClass:[UIButton class]] ||
+                        [cur isKindOfClass:[UILabel class]] ||
+                        [cls isEqualToString:@"YYLabel"] ||
+                        DYXIsProgressClass(cls) ||
+                        [cls isEqualToString:@"AWEBaseElementView"] ||
+                        [cls containsString:@"TabItemView"] ||
+                        [cls containsString:@"TabBarGeneralButton"]) {
+                        candidate = YES;
+                    }
+                    if (candidate && cur.frame.size.width >= 4 && cur.frame.size.height >= 4 &&
+                        cur.frame.size.width <= 440 && cur.frame.size.height <= 300) {
+                        return cur;
+                    }
+                }
+                cur = cur.superview;
+            }
+            return nil;
+        }
+    }
+    return nil;
+}
+
+@interface DYXGestureProxy : NSObject <UIGestureRecognizerDelegate>
++ (instancetype)shared;
+- (void)handleTwoFinger:(UILongPressGestureRecognizer *)lp;
+- (void)handlePickTap:(UITapGestureRecognizer *)tap;
+@end
+
+@implementation DYXGestureProxy
++ (instancetype)shared {
+    static DYXGestureProxy *p;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ p = [DYXGestureProxy new]; });
+    return p;
+}
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
+    return YES;
+}
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldReceiveTouch:(UITouch *)touch {
+    if (DYXViewOrAncestorIsPlugin(touch.view)) return NO;
+    return YES;
+}
+- (void)handleTwoFinger:(UILongPressGestureRecognizer *)lp {
+    if (lp.state != UIGestureRecognizerStateBegan) return;
+    UIWindow *win = DYXKeyWindow();
+    if (!win) return;
+    DYXFloatPanelView *panel = [DYXFloatPanelView sharedPanel];
+    if (panel.superview != win) [win addSubview:panel];
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) {
+        [win bringSubviewToFront:panel];
+        [panel refreshChannelButtons];
+        [panel updatePickLabel];
+        DYXScanAllWindowsNow();
+    }
+}
+- (void)handlePickTap:(UITapGestureRecognizer *)tap {
+    if (![[DYXStore shared] pickMode]) return;
+    UIWindow *win = tap.view.window;
+    if (!win) return;
+    CGPoint pt = [tap locationInView:win];
+    UIView *target = DYXPickTargetAtPoint(pt);
+    if (target) {
+        gDYXFreeTarget = target;
+        DYXScanAllWindowsNow();
+    }
+}
+@end
+
+static void DYXEnsurePickGestureOnWindow(UIWindow *w) {
+    if (!w) return;
+    UITapGestureRecognizer *tap = objc_getAssociatedObject(w, kDYXPickTapKey);
+    if (!tap) {
+        tap = [[UITapGestureRecognizer alloc] initWithTarget:[DYXGestureProxy shared]
+                                                      action:@selector(handlePickTap:)];
+        tap.numberOfTapsRequired = 1;
+        tap.delegate = [DYXGestureProxy shared];
+        tap.cancelsTouchesInView = YES;
+        [w addGestureRecognizer:tap];
+        objc_setAssociatedObject(w, kDYXPickTapKey, tap, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    BOOL enabled = [[DYXStore shared] enabled] && [[DYXStore shared] pickMode];
+    tap.enabled = enabled;
+}
+
+static void DYXUpdatePickGesture(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        for (UIWindow *w in UIApplication.sharedApplication.windows) {
+            DYXEnsurePickGestureOnWindow(w);
+        }
+    });
+}
 
 #pragma mark - Hidden Floating Anchor & Gestures
 
