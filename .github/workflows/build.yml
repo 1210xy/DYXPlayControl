@@ -7,63 +7,53 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install system dependencies
+      - name: Install clang lld ldid deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential git perl clang lld libtool autoconf automake pkg-config \
-            fakeroot dpkg-dev xz-utils libplist-dev libssl-dev libxml2-dev libplist-utils \
-            libtinfo5 libz3-dev
-
-      - name: Install ldid (arch-aware)
-        run: |
+          sudo apt-get install -y clang lld libplist-dev libplist-utils libssl-dev curl unzip zip
           ARCH=$(uname -m)
-          echo "当前Runner架构: $ARCH"
           if [ "$ARCH" = "x86_64" ]; then
             LDID_URL="https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64"
-          elif [ "$ARCH" = "aarch64" ]; then
-            LDID_URL="https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_aarch64"
           else
-            echo "不支持的架构: $ARCH"; exit 1
+            LDID_URL="https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_aarch64"
           fi
           curl -Lo ldid "$LDID_URL"
           chmod +x ldid
           sudo mv ldid /usr/local/bin/ldid
+          which ld64.lld || ls -l /usr/bin/*lld*
 
-      - name: Setup Theos
+      - name: Download iOS SDK
         run: |
-          # 克隆 Theos 主仓库
-          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
-          
-          # 将 SDK 克隆到临时目录
           git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git /tmp/sdks
           cd /tmp/sdks
           git sparse-checkout set iPhoneOS16.5.sdk
-          
-          # 将需要的 SDK 拷贝到 Theos 目录
-          mkdir -p "$HOME/theos/sdks"
-          cp -R /tmp/sdks/*.sdk "$HOME/theos/sdks/"
-          
-          # 配置环境变量
-          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
-          echo "$HOME/theos/bin" >> "$GITHUB_PATH"
+          echo "SDK=/tmp/sdks/iPhoneOS16.5.sdk" >> "$GITHUB_ENV"
 
-      - name: Build tweak
+      - name: Compile dylib
         run: |
-          make clean
-          make package FINALPACKAGE=1 ARCHS=arm64
+          echo "Using SDK: $SDK"
+          clang++ -x objective-c++ \
+            -target arm64-apple-ios15.0 \
+            -isysroot "$SDK" \
+            -F"$SDK/System/Library/Frameworks" \
+            -I"$SDK/usr/include" \
+            -fobjc-arc -fblocks \
+            -dynamiclib \
+            -install_name @rpath/DYXPlayControl.dylib \
+            -Wl,-undefined,dynamic_lookup \
+            -fuse-ld=lld \
+            -o DYXPlayControl.dylib Tweak.xm
 
-      - name: Collect outputs
-        run: |
+          ldid -S DYXPlayControl.dylib
           mkdir -p output
-          cp -f packages/*.deb output/ 2>/dev/null || true
-          find .theos -name "*.dylib" -exec cp -f {} output/ \;
-          ls -la output
+          cp DYXPlayControl.dylib output/
+          ls -lh output/
 
       - uses: actions/upload-artifact@v4
         with:
           name: DYXPlayControl
-          path: output/*
+          path: output/DYXPlayControl.dylib
