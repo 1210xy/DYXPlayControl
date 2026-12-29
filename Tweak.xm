@@ -228,16 +228,16 @@ static void DYXRefreshAllPlayViews(void) {
     }
 }
 
-@interface DYXAdjustPanelVC () {
+@interface DYXAdjustPanelVC : UIViewController
+@end
+
+@implementation DYXAdjustPanelVC {
     DYXElementType _current;
     UIScrollView *_tabScroll;
     NSMutableArray<UIButton *> *_tabBtns;
     UISlider *_sx, *_sy, *_ss, *_sa;
     UILabel *_lx, *_ly, *_ls, *_la;
 }
-@end
-
-@implementation DYXAdjustPanelVC
 
 - (NSArray<NSString *> *)tabTitles {
     return @[@"头像", @"昵称", @"认证蓝标", @"抖音号", @"时间属地", @"文案", @"进度条", @"互动栏"];
@@ -336,7 +336,7 @@ static void DYXRefreshAllPlayViews(void) {
                     title:(NSString *)t
                       min:(CGFloat)mn
                       max:(CGFloat)mx
-                    label:(UILabel **)outLabel {
+                    label:(UILabel * __strong *)outLabel {
     UILabel *lab = [[UILabel alloc] initWithFrame:CGRectMake(18, *y, 200, 22)];
     lab.text = t;
     lab.textColor = [UIColor colorWithWhite:1 alpha:0.92];
