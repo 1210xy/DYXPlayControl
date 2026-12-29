@@ -37,17 +37,37 @@ jobs:
           python3 -c '
           import re
           s = open("Tweak.xm", "r", encoding="utf-8", errors="ignore").read()
+
+          # 1. 自动截掉可能残留的 Logos 语法
           cut = len(s)
           for pat in [r"@interface\s+AWEPlayInteractionViewController", r"%hook\s+", r"%ctor\s*"]:
               m = re.search(pat, s)
               if m and m.start() < cut:
                   cut = m.start()
           s = s[:cut]
+
+          # 2. 自动修复 C++ 枚举自增报错
+          s = s.replace(
+              "for (DYXElementType t = 0; t < DYXElementCount; t++) {",
+              "for (NSInteger _t = 0; _t < (NSInteger)DYXElementCount; _t++) { DYXElementType t = (DYXElementType)_t;"
+          )
+          s = s.replace(
+              "for (DYXElementType i = 0; i < DYXElementCount; i++) {",
+              "for (NSInteger _i = 0; _i < (NSInteger)DYXElementCount; _i++) { DYXElementType i = (DYXElementType)_i;"
+          )
+
           open("Tweak_fixed.xm", "w", encoding="utf-8").write(s)
-          print("Cleaned Tweak_fixed.xm, length=" + str(len(s)))
+          print("Prepared Tweak_fixed.xm, length=" + str(len(s)))
           '
 
           echo "Using SDK: $SDK"
+          if command -v ld64.lld >/dev/null 2>&1; then
+            LD_FLAG="-fuse-ld=ld64.lld"
+          else
+            LD_FLAG="-fuse-ld=lld"
+          fi
+          echo "Using linker flag: $LD_FLAG"
+
           clang++ -x objective-c++ \
             -target arm64-apple-ios15.0 \
             -isysroot "$SDK" \
@@ -57,7 +77,7 @@ jobs:
             -dynamiclib \
             -install_name @rpath/DYXPlayControl.dylib \
             -Wl,-undefined,dynamic_lookup \
-            -fuse-ld=lld \
+            "$LD_FLAG" \
             -framework UIKit -framework Foundation -lobjc \
             -o DYXPlayControl.dylib Tweak_fixed.xm 2>&1 | tee compile.log || true
 
