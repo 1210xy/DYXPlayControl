@@ -7,12 +7,14 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - name: Install dependencies
-        run: brew install ldid xz
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y make git perl clang lld ldid dpkg-dev fakeroot xz-utils libplist-dev libssl-dev libxml2-dev libz3-dev
 
       - name: Setup Theos
         run: |
@@ -26,13 +28,14 @@ jobs:
       - name: Build
         run: |
           make clean
-          make package FINALPACKAGE=1
+          make package FINALPACKAGE=1 ARCHS=arm64
 
       - name: Collect outputs
         run: |
           mkdir -p output
           cp -f packages/*.deb output/ 2>/dev/null || true
           find .theos -name "*.dylib" -exec cp -f {} output/ \;
+          ls -la output
 
       - uses: actions/upload-artifact@v4
         with:
