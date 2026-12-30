@@ -1,5 +1,5 @@
 // Tweak.xm
-// DYXPlayControl v5.2 - 双指长按呼出(隐藏X球) + 事件触发黑屏保护 + 配置导出/恢复
+// DYXPlayControl v5.4 - 完整修复版：防弹回 / 顶栏隐藏修复 / 事件黑屏保护 / 双指长按 / 导出恢复
 
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
@@ -43,6 +43,7 @@ static void DYXApplyFullscreenToHierarchy(UIView *root);
 static BOOL DYXContainsVideoView(UIView *v);
 static void DYXEmergencyRestoreAll(void);
 static void DYXScheduleRiskCheck(NSTimeInterval delay);
+static void DYXScheduleScan(void);
 
 #pragma mark - Store
 
@@ -105,16 +106,12 @@ static void DYXScheduleRiskCheck(NSTimeInterval delay);
 
 - (NSUserDefaults *)ud { return [NSUserDefaults standardUserDefaults]; }
 - (NSString *)prefix:(DYXElementType)t { return [NSString stringWithFormat:@"dyx3_e_%ld_", (long)t]; }
-
 - (void)notify {
     [[NSUserDefaults standardUserDefaults] synchronize];
     [[NSNotificationCenter defaultCenter] postNotificationName:kDYXConfigChanged object:nil];
 }
 
-- (BOOL)enabled {
-    id v = [[self ud] objectForKey:@"dyx3_enable"];
-    return v ? [v boolValue] : YES;
-}
+- (BOOL)enabled { id v=[[self ud] objectForKey:@"dyx3_enable"]; return v?[v boolValue]:YES; }
 - (void)setEnabled:(BOOL)v { [[self ud] setBool:v forKey:@"dyx3_enable"]; [self notify]; }
 
 - (BOOL)cleanMode { return [[self ud] boolForKey:@"dyx3_clean"]; }
@@ -138,23 +135,14 @@ static void DYXScheduleRiskCheck(NSTimeInterval delay);
 - (BOOL)fullscreenPlay { return [[self ud] boolForKey:@"dyx3_fullscreen"]; }
 - (void)setFullscreenPlay:(BOOL)v { [[self ud] setBool:v forKey:@"dyx3_fullscreen"]; [self notify]; }
 
-- (BOOL)twoFingerGesture {
-    id v = [[self ud] objectForKey:@"dyx3_twofinger"];
-    return v ? [v boolValue] : YES;
-}
+- (BOOL)twoFingerGesture { id v=[[self ud] objectForKey:@"dyx3_twofinger"]; return v?[v boolValue]:YES; }
 - (void)setTwoFingerGesture:(BOOL)v { [[self ud] setBool:v forKey:@"dyx3_twofinger"]; [self notify]; }
 
 - (BOOL)pickMode { return [[self ud] boolForKey:@"dyx4_pick"]; }
 - (void)setPickMode:(BOOL)v { [[self ud] setBool:v forKey:@"dyx4_pick"]; [self notify]; }
 
-- (CGFloat)numForKey:(NSString *)k def:(CGFloat)d {
-    id v = [[self ud] objectForKey:k];
-    return v ? [v doubleValue] : d;
-}
-- (void)setNum:(CGFloat)v key:(NSString *)k {
-    [[self ud] setDouble:v forKey:k];
-    [self notify];
-}
+- (CGFloat)numForKey:(NSString *)k def:(CGFloat)d { id v=[[self ud] objectForKey:k]; return v?[v doubleValue]:d; }
+- (void)setNum:(CGFloat)v key:(NSString *)k { [[self ud] setDouble:v forKey:k]; [self notify]; }
 
 - (CGFloat)left:(DYXElementType)t { return [self numForKey:[[self prefix:t] stringByAppendingString:@"l"] def:0]; }
 - (CGFloat)right:(DYXElementType)t { return [self numForKey:[[self prefix:t] stringByAppendingString:@"r"] def:0]; }
@@ -171,14 +159,12 @@ static void DYXScheduleRiskCheck(NSTimeInterval delay);
 - (void)setAlpha:(CGFloat)v type:(DYXElementType)t { [self setNum:v key:[[self prefix:t] stringByAppendingString:@"a"]]; }
 
 - (BOOL)typeHasCustom:(DYXElementType)t {
-    return fabs([self left:t]) > 0.001 || fabs([self right:t]) > 0.001 ||
-           fabs([self up:t]) > 0.001 || fabs([self down:t]) > 0.001 ||
-           fabs([self scale:t] - 1.0) > 0.001 || fabs([self alpha:t] - 1.0) > 0.001;
+    return fabs([self left:t])>0.001 || fabs([self right:t])>0.001 || fabs([self up:t])>0.001 ||
+           fabs([self down:t])>0.001 || fabs([self scale:t]-1.0)>0.001 || fabs([self alpha:t]-1.0)>0.001;
 }
 
 - (void)resetType:(DYXElementType)t {
-    NSUserDefaults *ud = [self ud];
-    NSString *p = [self prefix:t];
+    NSUserDefaults *ud=[self ud]; NSString *p=[self prefix:t];
     [ud removeObjectForKey:[p stringByAppendingString:@"l"]];
     [ud removeObjectForKey:[p stringByAppendingString:@"r"]];
     [ud removeObjectForKey:[p stringByAppendingString:@"u"]];
@@ -189,7 +175,7 @@ static void DYXScheduleRiskCheck(NSTimeInterval delay);
 }
 
 - (void)resetAll {
-    NSUserDefaults *ud = [self ud];
+    NSUserDefaults *ud=[self ud];
     [ud removeObjectForKey:@"dyx3_enable"];
     [ud removeObjectForKey:@"dyx3_clean"];
     [ud removeObjectForKey:@"dyx3_hide_top"];
@@ -199,8 +185,8 @@ static void DYXScheduleRiskCheck(NSTimeInterval delay);
     [ud removeObjectForKey:@"dyx3_hide_rs"];
     [ud removeObjectForKey:@"dyx3_fullscreen"];
     [ud removeObjectForKey:@"dyx4_pick"];
-    for (NSInteger i = 0; i < (NSInteger)DYXElCount; i++) {
-        NSString *p = [self prefix:(DYXElementType)i];
+    for (NSInteger i=0;i<(NSInteger)DYXElCount;i++) {
+        NSString *p=[self prefix:(DYXElementType)i];
         [ud removeObjectForKey:[p stringByAppendingString:@"l"]];
         [ud removeObjectForKey:[p stringByAppendingString:@"r"]];
         [ud removeObjectForKey:[p stringByAppendingString:@"u"]];
@@ -208,18 +194,16 @@ static void DYXScheduleRiskCheck(NSTimeInterval delay);
         [ud removeObjectForKey:[p stringByAppendingString:@"s"]];
         [ud removeObjectForKey:[p stringByAppendingString:@"a"]];
     }
-    for (NSInteger i = 0; i < 30; i++) {
-        [ud removeObjectForKey:[NSString stringWithFormat:@"dyx3_top_ch_%ld", (long)i]];
-    }
+    for (NSInteger i=0;i<30;i++) [ud removeObjectForKey:[NSString stringWithFormat:@"dyx3_top_ch_%ld",(long)i]];
     [self notify];
 }
 
 - (NSDictionary *)exportDict {
-    NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    NSMutableDictionary *d=[NSMutableDictionary dictionary];
     for (NSString *key in [[self ud] dictionaryRepresentation].allKeys) {
         if ([key hasPrefix:@"dyx3_"] || [key hasPrefix:@"dyx4_"]) {
-            id val = [[self ud] objectForKey:key];
-            if (val) d[key] = val;
+            id val=[[self ud] objectForKey:key];
+            if (val) d[key]=val;
         }
     }
     return d.copy;
@@ -227,28 +211,22 @@ static void DYXScheduleRiskCheck(NSTimeInterval delay);
 
 - (BOOL)importDict:(NSDictionary *)dict {
     if (![dict isKindOfClass:[NSDictionary class]]) return NO;
-    NSUserDefaults *ud = [self ud];
+    NSUserDefaults *ud=[self ud];
     for (NSString *key in [ud dictionaryRepresentation].allKeys) {
-        if ([key hasPrefix:@"dyx3_"] || [key hasPrefix:@"dyx4_"]) {
-            [ud removeObjectForKey:key];
-        }
+        if ([key hasPrefix:@"dyx3_"] || [key hasPrefix:@"dyx4_"]) [ud removeObjectForKey:key];
     }
     for (id key in dict) {
         if (![key isKindOfClass:[NSString class]]) continue;
-        NSString *k = (NSString *)key;
-        if ([k hasPrefix:@"dyx3_"] || [k hasPrefix:@"dyx4_"]) {
-            [ud setObject:dict[key] forKey:k];
-        }
+        NSString *k=(NSString *)key;
+        if ([k hasPrefix:@"dyx3_"] || [k hasPrefix:@"dyx4_"]) [ud setObject:dict[key] forKey:k];
     }
     [self notify];
     return YES;
 }
 
-- (BOOL)topChannelHidden:(NSInteger)idx {
-    return [[self ud] boolForKey:[NSString stringWithFormat:@"dyx3_top_ch_%ld", (long)idx]];
-}
+- (BOOL)topChannelHidden:(NSInteger)idx { return [[self ud] boolForKey:[NSString stringWithFormat:@"dyx3_top_ch_%ld",(long)idx]]; }
 - (void)setTopChannelHidden:(BOOL)hidden index:(NSInteger)idx {
-    [[self ud] setBool:hidden forKey:[NSString stringWithFormat:@"dyx3_top_ch_%ld", (long)idx]];
+    [[self ud] setBool:hidden forKey:[NSString stringWithFormat:@"dyx3_top_ch_%ld",(long)idx]];
     [self notify];
 }
 @end
@@ -269,6 +247,7 @@ static const void *kDYXOrigAlphaKey = &kDYXOrigAlphaKey;
 static const void *kDYXOrigTransformKey = &kDYXOrigTransformKey;
 static const void *kDYXOrigHiddenKey = &kDYXOrigHiddenKey;
 static const void *kDYXOurHiddenKey = &kDYXOurHiddenKey;
+static const void *kDYXForceHideKey = &kDYXForceHideKey;
 static const void *kDYXOrigFrameKey = &kDYXOrigFrameKey;
 static const void *kDYXPickTapKey = &kDYXPickTapKey;
 
@@ -282,25 +261,18 @@ static BOOL DYXIsProtectedVideoContainer(UIView *v) {
     if (!v) return NO;
     if ([v isKindOfClass:[UIWindow class]]) return YES;
     NSString *cls = NSStringFromClass(v.class);
-    if ([cls isEqualToString:@"AWEFeedViewCell"] ||
-        [cls isEqualToString:@"AWEFeedTableView"] ||
-        [cls isEqualToString:@"TTPlayerView"] ||
-        [cls isEqualToString:@"TTMetalViewVP"]) {
-        return YES;
-    }
-    return NO;
+    return [cls isEqualToString:@"AWEFeedViewCell"] ||
+           [cls isEqualToString:@"AWEFeedTableView"] ||
+           [cls isEqualToString:@"TTPlayerView"] ||
+           [cls isEqualToString:@"TTMetalViewVP"];
 }
 
 static BOOL DYXContainsVideoView(UIView *v) {
     if (!v) return NO;
     if (v.subviews.count == 0) return NO;
     NSString *cls = NSStringFromClass(v.class);
-    if ([cls isEqualToString:@"TTPlayerView"] ||
-        [cls isEqualToString:@"TTMetalViewVP"] ||
-        [cls isEqualToString:@"AWEAwemePlayVideoPauseIcon"] ||
-        [cls isEqualToString:@"AWEFeedViewCell"]) {
-        return YES;
-    }
+    if ([cls isEqualToString:@"TTPlayerView"] || [cls isEqualToString:@"TTMetalViewVP"] ||
+        [cls isEqualToString:@"AWEAwemePlayVideoPauseIcon"] || [cls isEqualToString:@"AWEFeedViewCell"]) return YES;
     NSMutableArray *stack = [NSMutableArray arrayWithObject:v];
     NSInteger visited = 0;
     while (stack.count > 0 && visited < 150) {
@@ -308,14 +280,27 @@ static BOOL DYXContainsVideoView(UIView *v) {
         [stack removeLastObject];
         visited++;
         NSString *c = NSStringFromClass(cur.class);
-        if ([c isEqualToString:@"TTPlayerView"] ||
-            [c isEqualToString:@"TTMetalViewVP"] ||
-            [c isEqualToString:@"AWEAwemePlayVideoPauseIcon"]) {
-            return YES;
-        }
+        if ([c isEqualToString:@"TTPlayerView"] || [c isEqualToString:@"TTMetalViewVP"] ||
+            [c isEqualToString:@"AWEAwemePlayVideoPauseIcon"]) return YES;
         for (UIView *sub in cur.subviews) [stack addObject:sub];
     }
     return NO;
+}
+
+static IMP gOrigSetHiddenIMP = NULL;
+
+static void DYXHooked_setHidden(id self, SEL _cmd, BOOL hidden) {
+    if (!hidden && [objc_getAssociatedObject(self, kDYXForceHideKey) boolValue]) {
+        return;
+    }
+    if (gOrigSetHiddenIMP) {
+        ((void (*)(id, SEL, BOOL))gOrigSetHiddenIMP)(self, _cmd, hidden);
+    }
+}
+
+static void DYXCallOrigSetHidden(UIView *v, BOOL hidden) {
+    if (gOrigSetHiddenIMP) ((void (*)(id, SEL, BOOL))gOrigSetHiddenIMP)(v, @selector(setHidden:), hidden);
+    else v.hidden = hidden;
 }
 
 static void DYXSetForcedHidden(UIView *v, BOOL hide) {
@@ -324,11 +309,8 @@ static void DYXSetForcedHidden(UIView *v, BOOL hide) {
 
     UIWindow *win = DYXKeyWindow();
     if (hide && win) {
-        CGFloat w = v.bounds.size.width;
-        CGFloat h = v.bounds.size.height;
-        if (w >= win.bounds.size.width * 0.75 && h >= win.bounds.size.height * 0.35) {
-            return;
-        }
+        if (v.bounds.size.width >= win.bounds.size.width * 0.75 &&
+            v.bounds.size.height >= win.bounds.size.height * 0.35) return;
     }
 
     BOOL ours = [objc_getAssociatedObject(v, kDYXOurHiddenKey) boolValue];
@@ -338,11 +320,13 @@ static void DYXSetForcedHidden(UIView *v, BOOL hide) {
             objc_setAssociatedObject(v, kDYXOurHiddenKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             gDYXHasAppliedModifications = YES;
         }
-        v.hidden = YES;
+        objc_setAssociatedObject(v, kDYXForceHideKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        DYXCallOrigSetHidden(v, YES);
     } else {
+        objc_setAssociatedObject(v, kDYXForceHideKey, @NO, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         if (ours) {
             NSNumber *orig = objc_getAssociatedObject(v, kDYXOrigHiddenKey);
-            v.hidden = orig ? orig.boolValue : NO;
+            DYXCallOrigSetHidden(v, orig ? orig.boolValue : NO);
             objc_setAssociatedObject(v, kDYXOurHiddenKey, @NO, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
     }
@@ -354,8 +338,7 @@ static void DYXRestoreView(UIView *v) {
     NSNumber *origA = objc_getAssociatedObject(v, kDYXOrigAlphaKey);
     NSValue *origT = objc_getAssociatedObject(v, kDYXOrigTransformKey);
     NSValue *origF = objc_getAssociatedObject(v, kDYXOrigFrameKey);
-    if (origT) v.transform = origT.CGAffineTransformValue;
-    else v.transform = CGAffineTransformIdentity;
+    v.transform = origT ? origT.CGAffineTransformValue : CGAffineTransformIdentity;
     if (origA) v.alpha = origA.doubleValue;
     if (origF) {
         CGRect f = origF.CGRectValue;
@@ -364,10 +347,9 @@ static void DYXRestoreView(UIView *v) {
 }
 
 static void DYXApplyTransformToView(UIView *v, DYXElementType t) {
-    if (!v || DYXIsProtectedVideoContainer(v)) return;
-    if (DYXContainsVideoView(v)) return;
-
+    if (!v || DYXIsProtectedVideoContainer(v) || DYXContainsVideoView(v)) return;
     DYXStore *st = [DYXStore shared];
+
     NSNumber *origA = objc_getAssociatedObject(v, kDYXOrigAlphaKey);
     if (!origA) {
         origA = @(v.alpha);
@@ -381,10 +363,9 @@ static void DYXApplyTransformToView(UIView *v, DYXElementType t) {
 
     CGFloat l = [st left:t], r = [st right:t], u = [st up:t], d = [st down:t];
     CGFloat s = [st scale:t], a = [st alpha:t];
-    CGFloat tx = r - l;
-    CGFloat ty = d - u;
+    CGFloat tx = r - l, ty = d - u;
 
-    if (fabs(tx) < 0.001 && fabs(ty) < 0.001 && fabs(s - 1.0) < 0.001 && fabs(a - 1.0) < 0.001) {
+    if (fabs(tx)<0.001 && fabs(ty)<0.001 && fabs(s-1.0)<0.001 && fabs(a-1.0)<0.001) {
         v.transform = origT.CGAffineTransformValue;
         v.alpha = origA.doubleValue;
     } else {
@@ -398,11 +379,8 @@ static void DYXApplyTransformToView(UIView *v, DYXElementType t) {
 
 static void DYXApplyTypeOrGlobal(UIView *v, DYXElementType specific) {
     DYXStore *st = [DYXStore shared];
-    if (specific != (DYXElementType)-1 && [st typeHasCustom:specific]) {
-        DYXApplyTransformToView(v, specific);
-    } else {
-        DYXApplyTransformToView(v, DYXElGlobalIcons);
-    }
+    if (specific != (DYXElementType)-1 && [st typeHasCustom:specific]) DYXApplyTransformToView(v, specific);
+    else DYXApplyTransformToView(v, DYXElGlobalIcons);
 }
 
 static NSString *DYXSafeText(UIView *v) {
@@ -420,16 +398,11 @@ static NSString *DYXSafeText(UIView *v) {
 
 static CGFloat DYXViewCenterXInWindow(UIView *v) {
     UIWindow *w = DYXKeyWindow();
-    if (!w) return v.center.x;
-    CGPoint p = [v convertPoint:v.center toView:w];
-    return p.x;
+    return w ? [v convertPoint:v.center toView:w].x : v.center.x;
 }
-
 static CGFloat DYXViewCenterYInWindow(UIView *v) {
     UIWindow *w = DYXKeyWindow();
-    if (!w) return v.center.y;
-    CGPoint p = [v convertPoint:v.center toView:w];
-    return p.y;
+    return w ? [v convertPoint:v.center toView:w].y : v.center.y;
 }
 
 #pragma mark - Event-driven Black Screen Protection
@@ -442,6 +415,7 @@ static void DYXRestoreTreeRecursive(UIView *v) {
             objc_getAssociatedObject(v, kDYXOrigTransformKey) ||
             objc_getAssociatedObject(v, kDYXOrigFrameKey)) {
             DYXRestoreView(v);
+            objc_setAssociatedObject(v, kDYXForceHideKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             objc_setAssociatedObject(v, kDYXOurHiddenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             objc_setAssociatedObject(v, kDYXOrigHiddenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             objc_setAssociatedObject(v, kDYXOrigAlphaKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -449,24 +423,26 @@ static void DYXRestoreTreeRecursive(UIView *v) {
             objc_setAssociatedObject(v, kDYXOrigFrameKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
     }
-    for (UIView *sub in v.subviews) {
-        DYXRestoreTreeRecursive(sub);
-    }
+    for (UIView *sub in v.subviews) DYXRestoreTreeRecursive(sub);
 }
 
 static void DYXEmergencyRestoreAll(void) {
     if (gDYXEmergencyRestoring) return;
     gDYXEmergencyRestoring = YES;
-
     dispatch_async(dispatch_get_main_queue(), ^{
-        for (UIWindow *w in UIApplication.sharedApplication.windows) {
-            DYXRestoreTreeRecursive(w);
-        }
-        [[DYXStore shared] resetAll];
+        for (UIWindow *w in UIApplication.sharedApplication.windows) DYXRestoreTreeRecursive(w);
+        // 只关闭隐藏/全屏类开关，不清空用户的移动/缩放参数
+        DYXStore *st = [DYXStore shared];
+        [st setCleanMode:NO];
+        [st setHideTopBar:NO];
+        [st setHideBottomBar:NO];
+        [st setHideDescMusic:NO];
+        [st setHidePaitongkuan:NO];
+        [st setHideRelatedSearch:NO];
+        [st setFullscreenPlay:NO];
         gDYXFreeTarget = nil;
         gDYXHasAppliedModifications = NO;
         gDYXEmergencyRestoring = NO;
-        [[NSNotificationCenter defaultCenter] postNotificationName:kDYXConfigChanged object:nil];
     });
 }
 
@@ -474,6 +450,7 @@ static BOOL DYXCheckBlackScreenRisk(void) {
     UIWindow *win = DYXKeyWindow();
     if (!win) return NO;
 
+    // 只检查由我们强制隐藏且尺寸异常的容器，避免误判普通缩放
     BOOL risk = NO;
     NSMutableArray *stack = [NSMutableArray arrayWithObject:win];
     NSInteger visited = 0;
@@ -481,9 +458,6 @@ static BOOL DYXCheckBlackScreenRisk(void) {
         UIView *v = stack.lastObject;
         [stack removeLastObject];
         visited++;
-
-        NSString *cls = NSStringFromClass(v.class);
-
         if ([objc_getAssociatedObject(v, kDYXOurHiddenKey) boolValue]) {
             if (v.bounds.size.width >= win.bounds.size.width * 0.7 &&
                 v.bounds.size.height >= win.bounds.size.height * 0.35) {
@@ -491,57 +465,21 @@ static BOOL DYXCheckBlackScreenRisk(void) {
                 break;
             }
         }
-
-        if ([cls isEqualToString:@"TTPlayerView"] || [cls isEqualToString:@"TTMetalViewVP"]) {
-            if (v.hidden || v.alpha < 0.08 ||
-                v.bounds.size.width < 40 || v.bounds.size.height < 40) {
-                risk = YES;
-                break;
-            }
-            UIView *cur = v.superview;
-            int d = 0;
-            while (cur && d < 6) {
-                if (cur.hidden || cur.alpha < 0.05) { risk = YES; break; }
-                if ([cur isKindOfClass:[UIWindow class]]) break;
-                cur = cur.superview;
-                d++;
-            }
-            if (risk) break;
-        }
-
-        if ([cls isEqualToString:@"AWEFeedViewCell"]) {
-            UIView *cv = nil;
-            @try { cv = [v valueForKey:@"contentView"]; } @catch (__unused NSException *e) {}
-            if (v.hidden || v.alpha < 0.05 || v.bounds.size.width < 120 || v.bounds.size.height < 120) {
-                risk = YES;
-                break;
-            }
-            if (cv && (cv.hidden || cv.alpha < 0.05)) {
-                risk = YES;
-                break;
-            }
-        }
-
         for (UIView *sub in v.subviews) [stack addObject:sub];
     }
     return risk;
 }
 
 static void DYXPerformRiskCheck(void) {
-    if (gDYXEmergencyRestoring) return;
-    if (!gDYXHasAppliedModifications) return;
-    if (![[DYXStore shared] enabled]) return;
-    if (DYXCheckBlackScreenRisk()) {
-        DYXEmergencyRestoreAll();
-    }
+    if (gDYXEmergencyRestoring || !gDYXHasAppliedModifications || ![[DYXStore shared] enabled]) return;
+    if (DYXCheckBlackScreenRisk()) DYXEmergencyRestoreAll();
 }
 
 static void DYXScheduleRiskCheck(NSTimeInterval delay) {
     static NSInteger gen = 0;
     gen++;
     NSInteger myGen = gen;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (myGen != gen) return;
         DYXPerformRiskCheck();
     });
@@ -556,13 +494,8 @@ static NSArray *DYXCollectSubviewsOfClass(UIView *root, NSString *clsName) {
     while (stack.count > 0) {
         UIView *v = stack.lastObject;
         [stack removeLastObject];
-        if ([NSStringFromClass(v.class) isEqualToString:clsName]) {
-            [arr addObject:v];
-        }
-        NSArray *subs = v.subviews;
-        for (NSInteger i = (NSInteger)subs.count - 1; i >= 0; i--) {
-            [stack addObject:subs[i]];
-        }
+        if ([NSStringFromClass(v.class) isEqualToString:clsName]) [arr addObject:v];
+        for (UIView *sub in v.subviews) [stack addObject:sub];
     }
     return arr;
 }
@@ -570,24 +503,15 @@ static NSArray *DYXCollectSubviewsOfClass(UIView *root, NSString *clsName) {
 static UIView *DYXFindAncestorContainer(UIView *v, CGFloat maxW, CGFloat maxH) {
     if (!v) return nil;
     UIView *cur = v;
-    for (int i = 0; i < 3 && cur.superview; i++) {
+    for (int i=0;i<3 && cur.superview;i++) {
         cur = cur.superview;
         if ([cur isKindOfClass:[UIWindow class]]) break;
         NSString *c = NSStringFromClass(cur.class);
-        if ([c isEqualToString:@"UITableView"] ||
-            [c isEqualToString:@"UICollectionView"] ||
-            [c isEqualToString:@"UIScrollView"] ||
-            [c isEqualToString:@"AWEFeedViewCell"] ||
-            [c isEqualToString:@"AWEFeedTableView"] ||
-            [c isEqualToString:@"TTPlayerView"]) {
-            break;
-        }
+        if ([c isEqualToString:@"UITableView"] || [c isEqualToString:@"UICollectionView"] ||
+            [c isEqualToString:@"UIScrollView"] || DYXIsProtectedVideoContainer(cur)) break;
         if (DYXContainsVideoView(cur)) break;
-        CGFloat w = cur.frame.size.width;
-        CGFloat h = cur.frame.size.height;
-        if (w >= 16 && h >= 16 && w <= maxW && h <= maxH) {
-            return cur;
-        }
+        if (cur.frame.size.width>=16 && cur.frame.size.height>=16 &&
+            cur.frame.size.width<=maxW && cur.frame.size.height<=maxH) return cur;
     }
     return nil;
 }
@@ -597,28 +521,61 @@ static BOOL DYXIsProgressClass(NSString *cls) {
            [cls containsString:@"PlaySlider"] || [cls containsString:@"VideoSlider"];
 }
 
-static void DYXApplyAvatar(UIView *v) {
-    DYXStore *st = [DYXStore shared];
-    DYXSetForcedHidden(v, [st cleanMode]);
-    DYXApplyTypeOrGlobal(v, DYXElAvatar);
+static BOOL DYXIsTopBarRootClass(NSString *cls) {
+    return [cls isEqualToString:@"AWEFeedTopBarContainer"] ||
+           [cls isEqualToString:@"AWEHPTabBar"] ||
+           [cls isEqualToString:@"AWEHPSegmentControlScrollView"] ||
+           [cls isEqualToString:@"AWEFeedMultiTabSegmentedControl"];
 }
 
-static void DYXApplyDesc(UIView *v) {
-    DYXStore *st = [DYXStore shared];
-    DYXSetForcedHidden(v, [st cleanMode] || [st hideDescMusic]);
-    DYXApplyTypeOrGlobal(v, DYXElDesc);
+static BOOL DYXIsTopBarAnyClass(NSString *cls) {
+    if (DYXIsTopBarRootClass(cls)) return YES;
+    return [cls isEqualToString:@"AWEHPTopBarCTAContainer"] ||
+           [cls isEqualToString:@"AWEHPTopBarCTAItemView"] ||
+           [cls isEqualToString:@"AWEHPTabBarButtonTransitionBackgroundView"] ||
+           [cls isEqualToString:@"AWEFeedMultiTabSegmentedMaskView"] ||
+           [cls isEqualToString:@"AWEFeedMultiTabSelectedContainerView"] ||
+           [cls isEqualToString:@"AWEMultiTabNavigationArrowView"] ||
+           [cls isEqualToString:@"AWEHPSearchBubbleEntranceView"] ||
+           [cls isEqualToString:@"AWEHPDiscoverFeedEntranceView"] ||
+           [cls isEqualToString:@"AWEHPTopTabItemView"] ||
+           [cls isEqualToString:@"AWEHPTopTabItemTextContentView"] ||
+           [cls isEqualToString:@"AWEHPTopTabItemImageContentView"] ||
+           [cls isEqualToString:@"AWEHPTopTabItemBadgeContentView"];
 }
 
-static void DYXApplyMusic(UIView *v) {
-    DYXStore *st = [DYXStore shared];
-    DYXSetForcedHidden(v, [st cleanMode] || [st hideDescMusic]);
-    DYXApplyTypeOrGlobal(v, DYXElMusicInfo);
+static NSString *DYXFindTextInView(UIView *root) {
+    if (!root) return nil;
+    NSMutableArray *stack = [NSMutableArray arrayWithObject:root];
+    NSInteger visited = 0;
+    while (stack.count>0 && visited<50) {
+        UIView *v = stack.lastObject;
+        [stack removeLastObject];
+        visited++;
+        NSString *t = DYXSafeText(v);
+        if (t.length>0) return t;
+        for (UIView *sub in v.subviews) [stack addObject:sub];
+    }
+    return nil;
 }
 
-static void DYXApplyProgress(UIView *v) {
+static void DYXApplyTopBarItems(UIView *root, BOOL hideAll) {
+    NSArray *items = DYXCollectSubviewsOfClass(root, @"AWEHPTopTabItemView");
+    if (items.count == 0) return;
+    NSArray *sorted = [items sortedArrayUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
+        CGFloat xa = DYXViewCenterXInWindow(a), xb = DYXViewCenterXInWindow(b);
+        return xa<xb?NSOrderedAscending:(xa>xb?NSOrderedDescending:NSOrderedSame);
+    }];
+    NSMutableArray *titles = [NSMutableArray array];
     DYXStore *st = [DYXStore shared];
-    DYXSetForcedHidden(v, [st cleanMode]);
-    DYXApplyTypeOrGlobal(v, DYXElProgressBar);
+    for (NSInteger i=0;i<(NSInteger)sorted.count;i++) {
+        UIView *item = sorted[i];
+        NSString *title = DYXFindTextInView(item);
+        if (title.length==0) title = [NSString stringWithFormat:@"频道%ld",(long)(i+1)];
+        [titles addObject:title];
+        DYXSetForcedHidden(item, hideAll || [st topChannelHidden:i]);
+    }
+    gDYXTopChannelTitles = titles.mutableCopy;
 }
 
 static void DYXApplyInteractionStack(UIView *stackView) {
@@ -629,93 +586,29 @@ static void DYXApplyInteractionStack(UIView *stackView) {
 
     NSArray *baseViews = DYXCollectSubviewsOfClass(stackView, @"AWEBaseElementView");
     if (baseViews.count == 0) return;
-
     NSArray *sorted = [baseViews sortedArrayUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
-        CGFloat ya = DYXViewCenterYInWindow(a);
-        CGFloat yb = DYXViewCenterYInWindow(b);
-        if (ya < yb) return NSOrderedAscending;
-        if (ya > yb) return NSOrderedDescending;
-        return NSOrderedSame;
+        CGFloat ya = DYXViewCenterYInWindow(a), yb = DYXViewCenterYInWindow(b);
+        return ya<yb?NSOrderedAscending:(ya>yb?NSOrderedDescending:NSOrderedSame);
     }];
-
-    NSInteger count = (NSInteger)sorted.count;
-    for (NSInteger i = 0; i < count; i++) {
+    for (NSInteger i=0;i<(NSInteger)sorted.count;i++) {
         UIView *item = sorted[i];
         DYXElementType type = (DYXElementType)-1;
-
-        NSString *foundText = nil;
-        NSMutableArray *s2 = [NSMutableArray arrayWithObject:item];
-        while (s2.count > 0) {
-            UIView *sv = s2.lastObject;
-            [s2 removeLastObject];
-            NSString *t = DYXSafeText(sv);
-            if (t.length > 0) { foundText = t; break; }
-            for (UIView *sub in sv.subviews) [s2 addObject:sub];
-        }
+        NSString *foundText = DYXFindTextInView(item);
         NSString *cls = NSStringFromClass(item.class);
-        if ((foundText && [foundText containsString:@"收藏"]) || [cls containsString:@"Favorite"]) {
-            type = DYXElFavoriteBtn;
-        } else if (foundText && [foundText containsString:@"分享"]) {
-            type = DYXElShareBtn;
-        } else if (foundText && [foundText containsString:@"评论"]) {
-            type = DYXElCommentBtn;
-        } else if (foundText && [foundText containsString:@"赞"]) {
-            type = DYXElLikeBtn;
-        } else if (i == 0) {
-            type = DYXElLikeBtn;
-        } else if (i == 1) {
-            type = DYXElCommentBtn;
-        } else if (i == 2) {
-            type = DYXElFavoriteBtn;
-        } else if (i == 3) {
-            type = DYXElShareBtn;
-        }
+        if ((foundText && [foundText containsString:@"收藏"]) || [cls containsString:@"Favorite"]) type = DYXElFavoriteBtn;
+        else if (foundText && [foundText containsString:@"分享"]) type = DYXElShareBtn;
+        else if (foundText && [foundText containsString:@"评论"]) type = DYXElCommentBtn;
+        else if (foundText && [foundText containsString:@"赞"]) type = DYXElLikeBtn;
+        else if (i==0) type = DYXElLikeBtn;
+        else if (i==1) type = DYXElCommentBtn;
+        else if (i==2) type = DYXElFavoriteBtn;
+        else if (i==3) type = DYXElShareBtn;
 
         if (type != (DYXElementType)-1) {
             DYXSetForcedHidden(item, clean);
             if (!clean) DYXApplyTypeOrGlobal(item, type);
         }
     }
-}
-
-static void DYXApplyTopBarContainer(UIView *bar) {
-    DYXStore *st = [DYXStore shared];
-    BOOL hideAll = [st cleanMode] || [st hideTopBar];
-    DYXSetForcedHidden(bar, hideAll);
-    if (!hideAll) DYXApplyTypeOrGlobal(bar, DYXElTopBar);
-
-    NSArray *items = DYXCollectSubviewsOfClass(bar, @"AWEHPTopTabItemView");
-    if (items.count == 0) {
-        items = DYXCollectSubviewsOfClass(bar, @"AWEHPTopTabItemTextContentView");
-    }
-    NSArray *sorted = [items sortedArrayUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
-        CGFloat xa = DYXViewCenterXInWindow(a);
-        CGFloat xb = DYXViewCenterXInWindow(b);
-        if (xa < xb) return NSOrderedAscending;
-        if (xa > xb) return NSOrderedDescending;
-        return NSOrderedSame;
-    }];
-
-    NSMutableArray *titles = [NSMutableArray array];
-    for (NSInteger i = 0; i < (NSInteger)sorted.count; i++) {
-        UIView *item = sorted[i];
-        NSString *title = nil;
-        NSMutableArray *stk = [NSMutableArray arrayWithObject:item];
-        while (stk.count > 0 && !title) {
-            UIView *v = stk.lastObject;
-            [stk removeLastObject];
-            NSString *t = DYXSafeText(v);
-            if (t.length > 0) { title = t; break; }
-            for (UIView *sub in v.subviews) [stk addObject:sub];
-        }
-        if (title.length == 0) title = [NSString stringWithFormat:@"频道%ld", (long)(i + 1)];
-        [titles addObject:title];
-
-        BOOL hideItem = hideAll || [st topChannelHidden:i];
-        DYXSetForcedHidden(item, hideItem);
-    }
-
-    gDYXTopChannelTitles = titles.mutableCopy;
 }
 
 static void DYXApplyBottomBar(UIView *bar) {
@@ -726,49 +619,28 @@ static void DYXApplyBottomBar(UIView *bar) {
 
     NSMutableArray *candidates = [NSMutableArray array];
     NSMutableArray *stack = [NSMutableArray arrayWithObject:bar];
-    while (stack.count > 0) {
+    while (stack.count>0) {
         UIView *v = stack.lastObject;
         [stack removeLastObject];
         NSString *cls = NSStringFromClass(v.class);
         if ([cls containsString:@"AWENormalModeTabBarGeneralButton"] ||
             [cls containsString:@"AWENormalModeTabBarGeneralPlusInnerButton"]) {
-            if (v.frame.size.width >= 20 && v.frame.size.height >= 20) {
-                [candidates addObject:v];
-            }
+            if (v.frame.size.width>=20 && v.frame.size.height>=20) [candidates addObject:v];
         }
         for (UIView *sub in v.subviews) [stack addObject:sub];
     }
-
     NSMutableArray *filtered = [NSMutableArray array];
     for (UIView *v in candidates) {
-        BOOL contained = NO;
-        for (UIView *other in candidates) {
-            if (other != v && [v isDescendantOfView:other]) {
-                contained = YES;
-                break;
-            }
-        }
+        BOOL contained=NO;
+        for (UIView *other in candidates) if (other!=v && [v isDescendantOfView:other]) { contained=YES; break; }
         if (!contained) [filtered addObject:v];
     }
-
     NSArray *sorted = [filtered sortedArrayUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
-        CGFloat xa = DYXViewCenterXInWindow(a);
-        CGFloat xb = DYXViewCenterXInWindow(b);
-        if (xa < xb) return NSOrderedAscending;
-        if (xa > xb) return NSOrderedDescending;
-        return NSOrderedSame;
+        CGFloat xa = DYXViewCenterXInWindow(a), xb = DYXViewCenterXInWindow(b);
+        return xa<xb?NSOrderedAscending:(xa>xb?NSOrderedDescending:NSOrderedSame);
     }];
-
-    DYXElementType types[5] = {
-        DYXElBottomHome,
-        DYXElBottomFriends,
-        DYXElBottomPlus,
-        DYXElBottomMessages,
-        DYXElBottomMe
-    };
-
-    NSInteger n = MIN((NSInteger)sorted.count, 5);
-    for (NSInteger i = 0; i < n; i++) {
+    DYXElementType types[5] = {DYXElBottomHome,DYXElBottomFriends,DYXElBottomPlus,DYXElBottomMessages,DYXElBottomMe};
+    for (NSInteger i=0;i<MIN((NSInteger)sorted.count,5);i++) {
         UIView *slot = sorted[i];
         DYXSetForcedHidden(slot, NO);
         DYXApplyTypeOrGlobal(slot, types[i]);
@@ -779,180 +651,143 @@ static void DYXApplyPaitongkuanAndRelated(UIView *root) {
     DYXStore *st = [DYXStore shared];
     BOOL hidePTK = [st cleanMode] || [st hidePaitongkuan];
     BOOL hideRS = [st cleanMode] || [st hideRelatedSearch];
-
     NSMutableArray *stack = [NSMutableArray arrayWithObject:root];
-    while (stack.count > 0) {
+    while (stack.count>0) {
         UIView *v = stack.lastObject;
         [stack removeLastObject];
         NSString *cls = NSStringFromClass(v.class);
-
-        if ([cls isEqualToString:@"AWEFeedVideoButton"] ||
-            [cls isEqualToString:@"AWEFeedVideoButtonContainerView"]) {
+        if ([cls isEqualToString:@"AWEFeedVideoButton"] || [cls isEqualToString:@"AWEFeedVideoButtonContainerView"]) {
             DYXSetForcedHidden(v, hidePTK);
         } else {
             NSString *t = DYXSafeText(v);
-            if (t.length > 0 && [t isEqualToString:@"拍同款"]) {
+            if (t.length>0 && [t isEqualToString:@"拍同款"]) {
                 UIView *c = DYXFindAncestorContainer(v, 120, 120);
                 DYXSetForcedHidden(c ?: v, hidePTK);
-            } else if (t.length > 0 &&
-                       ([t containsString:@"相关搜索"] ||
-                        [t containsString:@"大家都在搜"] ||
-                        [t containsString:@"猜你想搜"])) {
+            } else if (t.length>0 && ([t containsString:@"相关搜索"] || [t containsString:@"大家都在搜"] || [t containsString:@"猜你想搜"])) {
                 UIView *c = DYXFindAncestorContainer(v, 400, 90);
                 DYXSetForcedHidden(c ?: v, hideRS);
             }
         }
-
-        if ([cls containsString:@"RelatedSearch"] || [cls containsString:@"SearchRecommend"]) {
-            DYXSetForcedHidden(v, hideRS);
-        }
-
+        if ([cls containsString:@"RelatedSearch"] || [cls containsString:@"SearchRecommend"]) DYXSetForcedHidden(v, hideRS);
         for (UIView *sub in v.subviews) [stack addObject:sub];
     }
 }
 
-static void DYXHandleNicknameInProfileContainer(UIView *container) {
+static void DYXHandleNickname(UIView *container) {
     DYXStore *st = [DYXStore shared];
     BOOL hide = [st cleanMode] || [st hideDescMusic];
-
-    UIView *nickLabel = nil;
+    UIView *nick = nil;
     NSMutableArray *stack = [NSMutableArray arrayWithObject:container];
-    while (stack.count > 0) {
+    while (stack.count>0) {
         UIView *v = stack.lastObject;
         [stack removeLastObject];
         NSString *t = DYXSafeText(v);
-        if (t.length > 0 && ![t isEqualToString:@"关注"] && ![t isEqualToString:@"已关注"] &&
+        if (t.length>=2 && ![t isEqualToString:@"关注"] && ![t isEqualToString:@"已关注"] &&
             ![t isEqualToString:@"直播中"] && ![t containsString:@"你的关注"]) {
-            if ([v isKindOfClass:[UILabel class]] || [v respondsToSelector:@selector(text)]) {
-                if (t.length >= 2) {
-                    nickLabel = v;
-                    break;
-                }
-            }
+            if ([v isKindOfClass:[UILabel class]] || [v respondsToSelector:@selector(text)]) { nick=v; break; }
         }
         for (UIView *sub in v.subviews) [stack addObject:sub];
     }
-
-    if (nickLabel) {
-        DYXSetForcedHidden(nickLabel, hide);
-        DYXApplyTypeOrGlobal(nickLabel, DYXElNickname);
+    if (nick) {
+        DYXSetForcedHidden(nick, hide);
+        DYXApplyTypeOrGlobal(nick, DYXElNickname);
     }
 }
 
 static BOOL DYXShouldTreatAsGlobalIcon(UIView *v) {
     if (!v) return NO;
     NSString *cls = NSStringFromClass(v.class);
-    if (cls.length == 0 || [cls hasPrefix:@"DYX"]) return NO;
+    if (cls.length==0 || [cls hasPrefix:@"DYX"]) return NO;
     if (DYXIsProtectedVideoContainer(v) || DYXContainsVideoView(v)) return NO;
-
-    CGFloat w = v.frame.size.width;
-    CGFloat h = v.frame.size.height;
-    if (w < 2 || h < 2) return NO;
-    if (w > 280 || h > 180) return NO;
-
+    CGFloat w=v.frame.size.width, h=v.frame.size.height;
+    if (w<2 || h<2 || w>280 || h>180) return NO;
     if (DYXIsProgressClass(cls)) return YES;
-    if ([v isKindOfClass:[UIImageView class]]) return YES;
-    if ([v isKindOfClass:[UIButton class]]) return YES;
-    if ([v isKindOfClass:[UILabel class]]) return YES;
-    if ([cls isEqualToString:@"YYLabel"]) return YES;
+    if ([v isKindOfClass:[UIImageView class]] || [v isKindOfClass:[UIButton class]] ||
+        [v isKindOfClass:[UILabel class]] || [cls isEqualToString:@"YYLabel"]) return YES;
     if ([cls containsString:@"Badge"] || [cls containsString:@"Icon"] || [cls containsString:@"Count"]) return YES;
     return NO;
 }
 
-static void DYXApplyGlobalIconsToTree(UIView *v, BOOL insideHandled) {
+static void DYXApplyUnifiedTree(UIView *v, BOOL insideHandled) {
     if (!v) return;
     NSString *cls = NSStringFromClass(v.class);
-    if (cls.length == 0 || [cls hasPrefix:@"DYX"]) return;
-    if (DYXIsProtectedVideoContainer(v)) return;
-
-    if ([cls isEqualToString:@"TTPlayerView"] || [cls isEqualToString:@"TTMetalViewVP"]) {
-        return;
-    }
-
-    BOOL handled = insideHandled;
-    if ([cls isEqualToString:@"AWEElementStackView"] ||
-        [cls isEqualToString:@"AWEFeedTopBarContainer"] ||
-        [cls isEqualToString:@"AWENormalModeTabBar"] ||
-        [cls isEqualToString:@"AWEPlayInteractionUserProfileContainerView"] ||
-        [cls isEqualToString:@"AWEPlayInteractionUserProfilePictureView"] ||
-        [cls isEqualToString:@"AWEPlayInteractionDescriptionLabel"] ||
-        [cls isEqualToString:@"AWEPlayInteractionSingleSongMusicStyleView"] ||
-        [cls isEqualToString:@"AWEPlayInteractionFollowPromptView"]) {
-        handled = YES;
-    }
-
-    if (!handled && DYXShouldTreatAsGlobalIcon(v)) {
-        if (v != gDYXFreeTarget) {
-            DYXApplyTransformToView(v, DYXElGlobalIcons);
-        }
-    }
-
-    for (UIView *sub in v.subviews) {
-        DYXApplyGlobalIconsToTree(sub, handled);
-    }
-}
-
-static void DYXScanTree(UIView *v) {
-    if (!v) return;
-    NSString *cls = NSStringFromClass(v.class);
-    if (cls.length == 0) return;
-    if ([cls hasPrefix:@"DYX"]) return;
+    if (cls.length==0 || [cls hasPrefix:@"DYX"] || DYXIsProtectedVideoContainer(v)) return;
 
     DYXStore *st = [DYXStore shared];
     if (![st enabled]) {
         DYXRestoreView(v);
-        for (UIView *sub in v.subviews) DYXScanTree(sub);
+        for (UIView *sub in v.subviews) DYXApplyUnifiedTree(sub, insideHandled);
         return;
     }
 
+    BOOL handled = insideHandled;
+
     if ([cls isEqualToString:@"AWEPlayInteractionUserProfilePictureView"]) {
-        DYXApplyAvatar(v);
+        DYXSetForcedHidden(v, [st cleanMode]);
+        DYXApplyTypeOrGlobal(v, DYXElAvatar);
+        handled = YES;
     } else if ([cls isEqualToString:@"AWEPlayInteractionDescriptionLabel"]) {
-        DYXApplyDesc(v);
+        DYXSetForcedHidden(v, [st cleanMode] || [st hideDescMusic]);
+        DYXApplyTypeOrGlobal(v, DYXElDesc);
+        handled = YES;
     } else if ([cls isEqualToString:@"AWEElementStackView"]) {
         DYXApplyInteractionStack(v);
-    } else if ([cls isEqualToString:@"AWEFeedTopBarContainer"]) {
-        DYXApplyTopBarContainer(v);
+        handled = YES;
     } else if ([cls isEqualToString:@"AWENormalModeTabBar"]) {
         DYXApplyBottomBar(v);
+        handled = YES;
     } else if ([cls isEqualToString:@"AWEPlayInteractionUserProfileContainerView"]) {
-        DYXHandleNicknameInProfileContainer(v);
+        DYXHandleNickname(v);
+        handled = YES;
     } else if ([cls isEqualToString:@"AWEPlayInteractionSingleSongMusicStyleView"] ||
                [cls isEqualToString:@"AWEPlayInteractionFollowPromptView"]) {
-        DYXApplyMusic(v);
+        DYXSetForcedHidden(v, [st cleanMode] || [st hideDescMusic]);
+        DYXApplyTypeOrGlobal(v, DYXElMusicInfo);
+        handled = YES;
     } else if (DYXIsProgressClass(cls)) {
-        DYXApplyProgress(v);
+        DYXSetForcedHidden(v, [st cleanMode]);
+        DYXApplyTypeOrGlobal(v, DYXElProgressBar);
+        handled = YES;
+    } else if (DYXIsTopBarAnyClass(cls)) {
+        BOOL hideAll = [st cleanMode] || [st hideTopBar];
+        DYXSetForcedHidden(v, hideAll);
+        if (!hideAll && DYXIsTopBarRootClass(cls)) {
+            BOOL hasAncestor = NO;
+            UIView *p = v.superview;
+            while (p && ![p isKindOfClass:[UIWindow class]]) {
+                if (DYXIsTopBarRootClass(NSStringFromClass(p.class))) { hasAncestor=YES; break; }
+                p = p.superview;
+            }
+            if (!hasAncestor) DYXApplyTypeOrGlobal(v, DYXElTopBar);
+        }
+        if (DYXIsTopBarRootClass(cls)) DYXApplyTopBarItems(v, hideAll);
+        handled = YES;
     }
 
-    for (UIView *sub in v.subviews) {
-        DYXScanTree(sub);
+    if (!handled && DYXShouldTreatAsGlobalIcon(v)) {
+        if (v != gDYXFreeTarget) DYXApplyTypeOrGlobal(v, DYXElGlobalIcons);
     }
+
+    for (UIView *sub in v.subviews) DYXApplyUnifiedTree(sub, handled);
 }
 
 static void DYXScanAllWindowsNow(void) {
     if (![NSThread isMainThread]) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            DYXScanAllWindowsNow();
-        });
+        dispatch_async(dispatch_get_main_queue(), ^{ DYXScanAllWindowsNow(); });
         return;
     }
     if (gDYXEmergencyRestoring) return;
 
     DYXStore *st = [DYXStore shared];
     for (UIWindow *w in UIApplication.sharedApplication.windows) {
-        DYXScanTree(w);
-        if ([st enabled]) {
-            DYXApplyGlobalIconsToTree(w, NO);
-        }
+        DYXApplyUnifiedTree(w, NO);
+        if ([st enabled]) DYXApplyTopBarItems(w, [st cleanMode] || [st hideTopBar]);
         DYXApplyPaitongkuanAndRelated(w);
         DYXApplyFullscreenToHierarchy(w);
     }
 
-    if ([st enabled] && gDYXFreeTarget && [st typeHasCustom:DYXElFreeTarget]) {
-        UIView *t = gDYXFreeTarget;
-        if (t && !DYXIsProtectedVideoContainer(t)) {
-            DYXApplyTransformToView(t, DYXElFreeTarget);
-        }
+    if ([st enabled] && gDYXFreeTarget && [st typeHasCustom:DYXElFreeTarget] && !DYXIsProtectedVideoContainer(gDYXFreeTarget)) {
+        DYXApplyTransformToView(gDYXFreeTarget, DYXElFreeTarget);
     }
 
     DYXUpdatePickGesture();
@@ -964,17 +799,17 @@ static void DYXScanAllWindowsNow(void) {
         [(id<DYXFloatPanelRefreshable>)gDYXPanelRef updatePickLabel];
     }
 
-    if (gDYXHasAppliedModifications) {
-        DYXScheduleRiskCheck(0.15);
-    }
+    if (gDYXHasAppliedModifications) DYXScheduleRiskCheck(0.15);
 }
 
 static void DYXScheduleScan(void) {
-    static CFAbsoluteTime last = 0;
-    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-    if (now - last < 0.2) return;
-    last = now;
-    DYXScanAllWindowsNow();
+    static BOOL scheduled = NO;
+    if (scheduled) return;
+    scheduled = YES;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.04 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        scheduled = NO;
+        DYXScanAllWindowsNow();
+    });
 }
 
 #pragma mark - Fullscreen Playback
@@ -982,15 +817,12 @@ static void DYXScheduleScan(void) {
 static void DYXApplyFullscreenToHierarchy(UIView *root) {
     DYXStore *st = [DYXStore shared];
     BOOL fs = [st enabled] && [st fullscreenPlay];
-
     NSMutableArray *stack = [NSMutableArray arrayWithObject:root];
-    while (stack.count > 0) {
+    while (stack.count>0) {
         UIView *v = stack.lastObject;
         [stack removeLastObject];
         NSString *cls = NSStringFromClass(v.class);
-
-        if ([cls isEqualToString:@"AWEFeedViewCell"] ||
-            [cls isEqualToString:@"TTPlayerView"]) {
+        if ([cls isEqualToString:@"AWEFeedViewCell"] || [cls isEqualToString:@"TTPlayerView"]) {
             NSValue *origVal = objc_getAssociatedObject(v, kDYXOrigFrameKey);
             if (fs) {
                 if (!origVal) {
@@ -1015,12 +847,11 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
                 objc_setAssociatedObject(v, kDYXOrigFrameKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             }
         }
-
         for (UIView *sub in v.subviews) [stack addObject:sub];
     }
 }
 
-#pragma mark - Floating Panel UI (moved before GestureProxy)
+#pragma mark - Floating Panel UI
 
 @interface DYXFloatPanelView : UIView <DYXFloatPanelRefreshable> {
     DYXElementType _current;
@@ -1050,14 +881,12 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
 }
 
 - (NSArray *)tabTitles {
-    return @[@"头像", @"昵称", @"文案", @"互动栏", @"点赞", @"评论", @"收藏", @"分享",
-             @"顶栏", @"底栏首页", @"底栏朋友", @"底栏+", @"底栏消息", @"底栏我",
-             @"音乐", @"进度条", @"全局图标", @"自由选中"];
+    return @[@"头像",@"昵称",@"文案",@"互动栏",@"点赞",@"评论",@"收藏",@"分享",
+             @"顶栏",@"底栏首页",@"底栏朋友",@"底栏+",@"底栏消息",@"底栏我",
+             @"音乐",@"进度条",@"全局图标",@"自由选中"];
 }
 
-- (void)showStatus:(NSString *)msg {
-    _statusLabel.text = msg;
-}
+- (void)showStatus:(NSString *)msg { _statusLabel.text = msg; }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (self = [super initWithFrame:frame]) {
@@ -1069,18 +898,18 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
         _tabBtns = [NSMutableArray array];
         _topChannelBtns = [NSMutableArray array];
 
-        UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, frame.size.width, 40)];
+        UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0,0,frame.size.width,40)];
         header.backgroundColor = [UIColor colorWithWhite:0.2 alpha:0.9];
         [self addSubview:header];
 
-        UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(12, 10, 180, 20)];
+        UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(12,10,180,20)];
         title.text = @"X 样式悬浮调参";
         title.textColor = UIColor.whiteColor;
         title.font = [UIFont boldSystemFontOfSize:14];
         [header addSubview:title];
 
         UIButton *closeBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-        closeBtn.frame = CGRectMake(frame.size.width - 36, 6, 28, 28);
+        closeBtn.frame = CGRectMake(frame.size.width-36,6,28,28);
         [closeBtn setTitle:@"×" forState:UIControlStateNormal];
         [closeBtn setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
         closeBtn.titleLabel.font = [UIFont systemFontOfSize:20];
@@ -1091,16 +920,16 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
         [header addGestureRecognizer:pan];
 
         CGFloat y = 44;
-        _tabScroll = [[UIScrollView alloc] initWithFrame:CGRectMake(0, y, frame.size.width, 34)];
+        _tabScroll = [[UIScrollView alloc] initWithFrame:CGRectMake(0,y,frame.size.width,34)];
         _tabScroll.showsHorizontalScrollIndicator = NO;
         [self addSubview:_tabScroll];
 
         NSArray *titles = [self tabTitles];
         CGFloat tx = 8;
-        for (NSInteger i = 0; i < (NSInteger)titles.count; i++) {
+        for (NSInteger i=0;i<(NSInteger)titles.count;i++) {
             UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-            CGFloat w = [titles[i] length] * 14 + 16;
-            b.frame = CGRectMake(tx, 2, w, 28);
+            CGFloat w = [titles[i] length]*14+16;
+            b.frame = CGRectMake(tx,2,w,28);
             b.layer.cornerRadius = 14;
             [b setTitle:titles[i] forState:UIControlStateNormal];
             b.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
@@ -1108,90 +937,71 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
             [b addTarget:self action:@selector(tabTap:) forControlEvents:UIControlEventTouchUpInside];
             [_tabScroll addSubview:b];
             [_tabBtns addObject:b];
-            tx += w + 6;
+            tx += w+6;
         }
-        _tabScroll.contentSize = CGSizeMake(tx, 34);
+        _tabScroll.contentSize = CGSizeMake(tx,34);
 
-        CGFloat sy = y + 38;
+        CGFloat sy = y+38;
         UILabel *tmpL = nil;
+        _sLeft = [self addSliderRowAt:&sy title:@"左移" min:0 max:1000 valueLabel:&tmpL]; _lLeft=tmpL; tmpL=nil;
+        _sRight = [self addSliderRowAt:&sy title:@"右移" min:0 max:1000 valueLabel:&tmpL]; _lRight=tmpL; tmpL=nil;
+        _sUp = [self addSliderRowAt:&sy title:@"上移" min:0 max:1000 valueLabel:&tmpL]; _lUp=tmpL; tmpL=nil;
+        _sDown = [self addSliderRowAt:&sy title:@"下移" min:0 max:1000 valueLabel:&tmpL]; _lDown=tmpL; tmpL=nil;
+        _sScale = [self addSliderRowAt:&sy title:@"缩放" min:0.2 max:3.0 valueLabel:&tmpL]; _lScale=tmpL; tmpL=nil;
+        _sAlpha = [self addSliderRowAt:&sy title:@"透明" min:0.0 max:1.0 valueLabel:&tmpL]; _lAlpha=tmpL; tmpL=nil;
 
-        _sLeft = [self addSliderRowAt:&sy title:@"左移" min:0 max:1000 valueLabel:&tmpL]; _lLeft = tmpL; tmpL = nil;
-        _sRight = [self addSliderRowAt:&sy title:@"右移" min:0 max:1000 valueLabel:&tmpL]; _lRight = tmpL; tmpL = nil;
-        _sUp = [self addSliderRowAt:&sy title:@"上移" min:0 max:1000 valueLabel:&tmpL]; _lUp = tmpL; tmpL = nil;
-        _sDown = [self addSliderRowAt:&sy title:@"下移" min:0 max:1000 valueLabel:&tmpL]; _lDown = tmpL; tmpL = nil;
-        _sScale = [self addSliderRowAt:&sy title:@"缩放" min:0.2 max:3.0 valueLabel:&tmpL]; _lScale = tmpL; tmpL = nil;
-        _sAlpha = [self addSliderRowAt:&sy title:@"透明" min:0.0 max:1.0 valueLabel:&tmpL]; _lAlpha = tmpL; tmpL = nil;
+        [self addSubview:[self smallBtnAt:CGRectMake(8,sy+2,64,25) title:@"重置当前" action:@selector(resetCurrent)]];
+        [self addSubview:[self smallBtnAt:CGRectMake(76,sy+2,64,25) title:@"全部重置" action:@selector(resetAllAction)]];
+        [self addSubview:[self smallBtnAt:CGRectMake(144,sy+2,64,25) title:@"清除目标" action:@selector(clearPickTarget)]];
 
-        UIButton *resetCur = [self smallBtnAt:CGRectMake(8, sy + 2, 64, 25) title:@"重置当前" action:@selector(resetCurrent)];
-        [self addSubview:resetCur];
-        UIButton *resetAll = [self smallBtnAt:CGRectMake(76, sy + 2, 64, 25) title:@"全部重置" action:@selector(resetAllAction)];
-        [self addSubview:resetAll];
-        UIButton *clearPick = [self smallBtnAt:CGRectMake(144, sy + 2, 64, 25) title:@"清除目标" action:@selector(clearPickTarget)];
-        [self addSubview:clearPick];
+        [self addSubview:[self smallBtnAt:CGRectMake(8,sy+30,96,25) title:@"一键导出配置" action:@selector(exportConfigAction)]];
+        [self addSubview:[self smallBtnAt:CGRectMake(110,sy+30,96,25) title:@"一键恢复配置" action:@selector(importConfigAction)]];
+        [self addSubview:[self smallBtnAt:CGRectMake(212,sy+30,96,25) title:@"从剪贴板恢复" action:@selector(importFromClipboardAction)]];
 
-        UIButton *expBtn = [self smallBtnAt:CGRectMake(8, sy + 30, 96, 25) title:@"一键导出配置" action:@selector(exportConfigAction)];
-        [self addSubview:expBtn];
-        UIButton *impBtn = [self smallBtnAt:CGRectMake(110, sy + 30, 96, 25) title:@"一键恢复配置" action:@selector(importConfigAction)];
-        [self addSubview:impBtn];
-        UIButton *clipBtn = [self smallBtnAt:CGRectMake(212, sy + 30, 96, 25) title:@"从剪贴板恢复" action:@selector(importFromClipboardAction)];
-        [self addSubview:clipBtn];
-
-        _pickLabel = [[UILabel alloc] initWithFrame:CGRectMake(10, sy + 58, frame.size.width - 20, 15)];
+        _pickLabel = [[UILabel alloc] initWithFrame:CGRectMake(10,sy+58,frame.size.width-20,15)];
         _pickLabel.textColor = [UIColor colorWithWhite:1 alpha:0.75];
         _pickLabel.font = [UIFont systemFontOfSize:10];
         _pickLabel.text = @"自由选中: 未选中";
         [self addSubview:_pickLabel];
 
-        _statusLabel = [[UILabel alloc] initWithFrame:CGRectMake(10, sy + 74, frame.size.width - 20, 15)];
+        _statusLabel = [[UILabel alloc] initWithFrame:CGRectMake(10,sy+74,frame.size.width-20,15)];
         _statusLabel.textColor = [UIColor colorWithRed:0.4 green:0.9 blue:0.6 alpha:1];
         _statusLabel.font = [UIFont systemFontOfSize:10];
         _statusLabel.text = @"双指长按呼出/收起；X球已隐藏";
         [self addSubview:_statusLabel];
 
-        _switchScroll = [[UIScrollView alloc] initWithFrame:CGRectMake(0, sy + 94, frame.size.width, frame.size.height - (sy + 94))];
+        _switchScroll = [[UIScrollView alloc] initWithFrame:CGRectMake(0,sy+94,frame.size.width,frame.size.height-(sy+94))];
         [self addSubview:_switchScroll];
 
-        NSArray *switchTitles = @[
-            @"清屏模式",
-            @"隐藏顶栏整体",
-            @"隐藏底栏整体",
-            @"隐藏文案/音乐",
-            @"隐藏「拍同款」",
-            @"隐藏「相关搜索」",
-            @"全屏播放",
-            @"点选图标自由微调"
-        ];
+        NSArray *switchTitles = @[@"清屏模式",@"隐藏顶栏整体",@"隐藏底栏整体",@"隐藏文案/音乐",
+                                  @"隐藏「拍同款」",@"隐藏「相关搜索」",@"全屏播放",@"点选图标自由微调"];
         CGFloat swy = 4;
         DYXStore *st = [DYXStore shared];
-        BOOL vals[8] = {
-            [st cleanMode], [st hideTopBar], [st hideBottomBar], [st hideDescMusic],
-            [st hidePaitongkuan], [st hideRelatedSearch], [st fullscreenPlay],
-            [st pickMode]
-        };
-        for (NSInteger i = 0; i < 8; i++) {
-            UILabel *lab = [[UILabel alloc] initWithFrame:CGRectMake(12, swy, 200, 24)];
+        BOOL vals[8] = {[st cleanMode],[st hideTopBar],[st hideBottomBar],[st hideDescMusic],
+                        [st hidePaitongkuan],[st hideRelatedSearch],[st fullscreenPlay],[st pickMode]};
+        for (NSInteger i=0;i<8;i++) {
+            UILabel *lab = [[UILabel alloc] initWithFrame:CGRectMake(12,swy,200,24)];
             lab.text = switchTitles[i];
             lab.textColor = UIColor.whiteColor;
             lab.font = [UIFont systemFontOfSize:13];
             [_switchScroll addSubview:lab];
 
-            UISwitch *sw = [[UISwitch alloc] initWithFrame:CGRectMake(frame.size.width - 60, swy - 2, 50, 28)];
+            UISwitch *sw = [[UISwitch alloc] initWithFrame:CGRectMake(frame.size.width-60,swy-2,50,28)];
             sw.on = vals[i];
-            sw.tag = 200 + i;
-            sw.transform = CGAffineTransformMakeScale(0.8, 0.8);
+            sw.tag = 200+i;
+            sw.transform = CGAffineTransformMakeScale(0.8,0.8);
             [sw addTarget:self action:@selector(switchChanged:) forControlEvents:UIControlEventValueChanged];
             [_switchScroll addSubview:sw];
             swy += 32;
         }
 
-        UILabel *chLabel = [[UILabel alloc] initWithFrame:CGRectMake(12, swy + 4, 160, 20)];
+        UILabel *chLabel = [[UILabel alloc] initWithFrame:CGRectMake(12,swy+4,160,20)];
         chLabel.text = @"顶栏频道隐藏：";
         chLabel.textColor = [UIColor colorWithWhite:1 alpha:0.75];
         chLabel.font = [UIFont systemFontOfSize:12];
         [_switchScroll addSubview:chLabel];
         swy += 28;
-
-        _switchScroll.contentSize = CGSizeMake(frame.size.width, swy + 40);
+        _switchScroll.contentSize = CGSizeMake(frame.size.width, swy+40);
 
         [self selectType:DYXElAvatar];
         [self refreshChannelButtons];
@@ -1213,33 +1023,30 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
 }
 
 - (void)closePanel { self.hidden = YES; }
-
 - (void)headerPan:(UIPanGestureRecognizer *)pan {
     if (pan.state == UIGestureRecognizerStateBegan) _lastPanPoint = self.center;
     CGPoint tr = [pan translationInView:self.superview];
-    self.center = CGPointMake(_lastPanPoint.x + tr.x, _lastPanPoint.y + tr.y);
+    self.center = CGPointMake(_lastPanPoint.x+tr.x, _lastPanPoint.y+tr.y);
 }
 
 - (UISlider *)addSliderRowAt:(CGFloat *)y title:(NSString *)title min:(CGFloat)mn max:(CGFloat)mx valueLabel:(UILabel **)outLabel {
-    UILabel *lab = [[UILabel alloc] initWithFrame:CGRectMake(12, *y + 6, 46, 20)];
+    UILabel *lab = [[UILabel alloc] initWithFrame:CGRectMake(12,*y+6,46,20)];
     lab.text = title;
     lab.textColor = [UIColor colorWithWhite:1 alpha:0.9];
     lab.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
     [self addSubview:lab];
 
-    UISlider *sl = [[UISlider alloc] initWithFrame:CGRectMake(58, *y + 2, self.bounds.size.width - 118, 28)];
-    sl.minimumValue = mn;
-    sl.maximumValue = mx;
+    UISlider *sl = [[UISlider alloc] initWithFrame:CGRectMake(58,*y+2,self.bounds.size.width-118,28)];
+    sl.minimumValue = mn; sl.maximumValue = mx;
     [sl addTarget:self action:@selector(sliderChanged:) forControlEvents:UIControlEventValueChanged];
     [self addSubview:sl];
 
-    UILabel *val = [[UILabel alloc] initWithFrame:CGRectMake(self.bounds.size.width - 56, *y + 6, 48, 20)];
+    UILabel *val = [[UILabel alloc] initWithFrame:CGRectMake(self.bounds.size.width-56,*y+6,48,20)];
     val.textAlignment = NSTextAlignmentRight;
     val.textColor = UIColor.whiteColor;
     val.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightMedium];
     [self addSubview:val];
     if (outLabel) *outLabel = val;
-
     *y += 34;
     return sl;
 }
@@ -1249,91 +1056,75 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
     for (UIButton *b in _tabBtns) {
         BOOL sel = (b.tag == t);
         b.backgroundColor = sel ? UIColor.whiteColor : [UIColor colorWithWhite:1 alpha:0.14];
-        [b setTitleColor:(sel ? UIColor.blackColor : UIColor.whiteColor) forState:UIControlStateNormal];
+        [b setTitleColor:(sel?UIColor.blackColor:UIColor.whiteColor) forState:UIControlStateNormal];
     }
     DYXStore *st = [DYXStore shared];
-    _sLeft.value = [st left:t];
-    _sRight.value = [st right:t];
-    _sUp.value = [st up:t];
-    _sDown.value = [st down:t];
-    _sScale.value = [st scale:t];
-    _sAlpha.value = [st alpha:t];
+    _sLeft.value=[st left:t]; _sRight.value=[st right:t]; _sUp.value=[st up:t];
+    _sDown.value=[st down:t]; _sScale.value=[st scale:t]; _sAlpha.value=[st alpha:t];
     [self updateValueLabels];
 }
 
 - (void)updateValueLabels {
-    _lLeft.text = [NSString stringWithFormat:@"%.0f", _sLeft.value];
-    _lRight.text = [NSString stringWithFormat:@"%.0f", _sRight.value];
-    _lUp.text = [NSString stringWithFormat:@"%.0f", _sUp.value];
-    _lDown.text = [NSString stringWithFormat:@"%.0f", _sDown.value];
-    _lScale.text = [NSString stringWithFormat:@"%.0f%%", _sScale.value * 100];
-    _lAlpha.text = [NSString stringWithFormat:@"%.0f%%", _sAlpha.value * 100];
+    _lLeft.text=[NSString stringWithFormat:@"%.0f",_sLeft.value];
+    _lRight.text=[NSString stringWithFormat:@"%.0f",_sRight.value];
+    _lUp.text=[NSString stringWithFormat:@"%.0f",_sUp.value];
+    _lDown.text=[NSString stringWithFormat:@"%.0f",_sDown.value];
+    _lScale.text=[NSString stringWithFormat:@"%.0f%%",_sScale.value*100];
+    _lAlpha.text=[NSString stringWithFormat:@"%.0f%%",_sAlpha.value*100];
 }
 
 - (void)updatePickLabel {
     NSString *name = gDYXFreeTarget ? NSStringFromClass(gDYXFreeTarget.class) : @"未选中";
-    if (name.length > 42) name = [name substringToIndex:42];
+    if (name.length>42) name=[name substringToIndex:42];
     _pickLabel.text = [NSString stringWithFormat:@"自由选中: %@", name];
 }
 
 - (void)sliderChanged:(UISlider *)sl {
     DYXStore *st = [DYXStore shared];
-    if (sl == _sLeft) [st setLeft:sl.value type:_current];
-    else if (sl == _sRight) [st setRight:sl.value type:_current];
-    else if (sl == _sUp) [st setUp:sl.value type:_current];
-    else if (sl == _sDown) [st setDown:sl.value type:_current];
-    else if (sl == _sScale) [st setScale:sl.value type:_current];
-    else if (sl == _sAlpha) [st setAlpha:sl.value type:_current];
+    if (sl==_sLeft) [st setLeft:sl.value type:_current];
+    else if (sl==_sRight) [st setRight:sl.value type:_current];
+    else if (sl==_sUp) [st setUp:sl.value type:_current];
+    else if (sl==_sDown) [st setDown:sl.value type:_current];
+    else if (sl==_sScale) [st setScale:sl.value type:_current];
+    else if (sl==_sAlpha) [st setAlpha:sl.value type:_current];
     [self updateValueLabels];
-    DYXScanAllWindowsNow();
+    DYXScheduleScan();
 }
 
 - (void)tabTap:(UIButton *)b {
     [self selectType:(DYXElementType)b.tag];
     if ((DYXElementType)b.tag == DYXElFreeTarget) [self updatePickLabel];
 }
-
 - (void)resetCurrent {
     [[DYXStore shared] resetType:_current];
     [self selectType:_current];
-    DYXScanAllWindowsNow();
+    DYXScheduleScan();
 }
-
 - (void)resetAllAction {
     [[DYXStore shared] resetAll];
     gDYXFreeTarget = nil;
     [self selectType:DYXElAvatar];
     [self updatePickLabel];
-    DYXScanAllWindowsNow();
+    DYXScheduleScan();
 }
-
 - (void)clearPickTarget {
     gDYXFreeTarget = nil;
     [[DYXStore shared] resetType:DYXElFreeTarget];
     [self updatePickLabel];
-    DYXScanAllWindowsNow();
+    DYXScheduleScan();
 }
 
 - (void)exportConfigAction {
     NSDictionary *dict = [[DYXStore shared] exportDict];
     NSError *err = nil;
     NSData *data = [NSJSONSerialization dataWithJSONObject:dict options:NSJSONWritingPrettyPrinted error:&err];
-    if (!data || err) {
-        [self showStatus:@"导出失败: 序列化错误"];
-        return;
-    }
+    if (!data || err) { [self showStatus:@"导出失败: 序列化错误"]; return; }
     NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
     NSString *path = [docs stringByAppendingPathComponent:kDYXExportFileName];
     BOOL ok = [data writeToFile:path atomically:YES];
     NSString *jsonStr = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-    if (jsonStr.length > 0) {
-        UIPasteboard.generalPasteboard.string = jsonStr;
-    }
-    if (ok) {
-        [self showStatus:@"已导出文件并复制到剪贴板"];
-    } else {
-        [self showStatus:@"文件写入失败，已复制到剪贴板"];
-    }
+    if (jsonStr.length>0) UIPasteboard.generalPasteboard.string = jsonStr;
+    [self showStatus:(ok ? @"已导出文件并复制到剪贴板" : @"文件写入失败，已复制到剪贴板")];
 }
 
 - (BOOL)applyImportedData:(NSData *)data source:(NSString *)src {
@@ -1355,50 +1146,35 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
     NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
     NSString *path = [docs stringByAppendingPathComponent:kDYXExportFileName];
     NSData *fileData = [NSData dataWithContentsOfFile:path];
-    if ([self applyImportedData:fileData source:@"文件"]) {
-        DYXScanAllWindowsNow();
-        return;
-    }
+    if ([self applyImportedData:fileData source:@"文件"]) { DYXScheduleScan(); return; }
     NSString *str = UIPasteboard.generalPasteboard.string;
-    if (str.length > 0) {
+    if (str.length>0) {
         NSData *clipData = [str dataUsingEncoding:NSUTF8StringEncoding];
-        if ([self applyImportedData:clipData source:@"剪贴板"]) {
-            DYXScanAllWindowsNow();
-            return;
-        }
+        if ([self applyImportedData:clipData source:@"剪贴板"]) { DYXScheduleScan(); return; }
     }
     [self showStatus:@"恢复失败: 无有效配置文件"];
 }
 
 - (void)importFromClipboardAction {
     NSString *str = UIPasteboard.generalPasteboard.string;
-    if (str.length == 0) {
-        [self showStatus:@"剪贴板为空"];
-        return;
-    }
+    if (str.length==0) { [self showStatus:@"剪贴板为空"]; return; }
     NSData *data = [str dataUsingEncoding:NSUTF8StringEncoding];
-    if ([self applyImportedData:data source:@"剪贴板"]) {
-        DYXScanAllWindowsNow();
-    } else {
-        [self showStatus:@"剪贴板内容不是有效配置"];
-    }
+    if ([self applyImportedData:data source:@"剪贴板"]) DYXScheduleScan();
+    else [self showStatus:@"剪贴板内容不是有效配置"];
 }
 
 - (void)switchChanged:(UISwitch *)sw {
     DYXStore *st = [DYXStore shared];
-    NSInteger idx = sw.tag - 200;
-    if (idx == 0) [st setCleanMode:sw.on];
-    else if (idx == 1) [st setHideTopBar:sw.on];
-    else if (idx == 2) [st setHideBottomBar:sw.on];
-    else if (idx == 3) [st setHideDescMusic:sw.on];
-    else if (idx == 4) [st setHidePaitongkuan:sw.on];
-    else if (idx == 5) [st setHideRelatedSearch:sw.on];
-    else if (idx == 6) [st setFullscreenPlay:sw.on];
-    else if (idx == 7) {
-        [st setPickMode:sw.on];
-        DYXUpdatePickGesture();
-    }
-    DYXScanAllWindowsNow();
+    NSInteger idx = sw.tag-200;
+    if (idx==0) [st setCleanMode:sw.on];
+    else if (idx==1) [st setHideTopBar:sw.on];
+    else if (idx==2) [st setHideBottomBar:sw.on];
+    else if (idx==3) [st setHideDescMusic:sw.on];
+    else if (idx==4) [st setHidePaitongkuan:sw.on];
+    else if (idx==5) [st setHideRelatedSearch:sw.on];
+    else if (idx==6) [st setFullscreenPlay:sw.on];
+    else if (idx==7) { [st setPickMode:sw.on]; DYXUpdatePickGesture(); }
+    DYXScheduleScan();
     DYXScheduleRiskCheck(0.15);
 }
 
@@ -1408,62 +1184,50 @@ static void DYXApplyFullscreenToHierarchy(UIView *root) {
     [_topChannelBtns removeAllObjects];
 
     NSArray *titles = gDYXTopChannelTitles;
-    if (titles.count == 0) {
-        titles = @[@"频道1", @"频道2", @"频道3", @"频道4", @"频道5", @"频道6"];
-    }
-
+    if (titles.count==0) titles = @[@"频道1",@"频道2",@"频道3",@"频道4",@"频道5",@"频道6"];
     CGFloat baseY = 0;
     for (UIView *v in _switchScroll.subviews) {
-        if ([v isKindOfClass:[UISwitch class]]) {
-            baseY = MAX(baseY, CGRectGetMaxY(v.frame));
-        }
+        if ([v isKindOfClass:[UISwitch class]]) baseY = MAX(baseY, CGRectGetMaxY(v.frame));
     }
-    CGFloat y = baseY + 16;
-    CGFloat x = 10;
+    CGFloat y = baseY+16, x = 10;
     DYXStore *st = [DYXStore shared];
-    for (NSInteger i = 0; i < (NSInteger)titles.count; i++) {
+    for (NSInteger i=0;i<(NSInteger)titles.count;i++) {
         NSString *t = titles[i];
-        CGFloat w = [t length] * 14 + 18;
-        if (x + w > self.bounds.size.width - 8) {
-            x = 10;
-            y += 30;
-        }
+        CGFloat w = [t length]*14+18;
+        if (x+w > self.bounds.size.width-8) { x=10; y+=30; }
         UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-        b.frame = CGRectMake(x, y, w, 26);
+        b.frame = CGRectMake(x,y,w,26);
         b.layer.cornerRadius = 13;
         BOOL hidden = [st topChannelHidden:i];
-        b.backgroundColor = hidden ? [UIColor colorWithRed:0.8 green:0.2 blue:0.2 alpha:0.85]
-                                   : [UIColor colorWithWhite:1 alpha:0.16];
+        b.backgroundColor = hidden ? [UIColor colorWithRed:0.8 green:0.2 blue:0.2 alpha:0.85] : [UIColor colorWithWhite:1 alpha:0.16];
         [b setTitle:t forState:UIControlStateNormal];
         [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
         b.titleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
-        b.tag = 1000 + i;
+        b.tag = 1000+i;
         [b addTarget:self action:@selector(channelTap:) forControlEvents:UIControlEventTouchUpInside];
         [_switchScroll addSubview:b];
         [_topChannelBtns addObject:b];
-        x += w + 6;
+        x += w+6;
     }
-    _switchScroll.contentSize = CGSizeMake(self.bounds.size.width, y + 40);
+    _switchScroll.contentSize = CGSizeMake(self.bounds.size.width, y+40);
 }
 
 - (void)channelTap:(UIButton *)b {
-    NSInteger idx = b.tag - 1000;
+    NSInteger idx = b.tag-1000;
     DYXStore *st = [DYXStore shared];
     BOOL cur = [st topChannelHidden:idx];
     [st setTopChannelHidden:!cur index:idx];
     [self refreshChannelButtons];
-    DYXScanAllWindowsNow();
+    DYXScheduleScan();
 }
-
 @end
 
-#pragma mark - Picking
+#pragma mark - Picking & Gestures
 
 static BOOL DYXViewOrAncestorIsPlugin(UIView *v) {
     UIView *cur = v;
-    for (int i = 0; i < 6 && cur; i++) {
-        NSString *cls = NSStringFromClass(cur.class);
-        if ([cls hasPrefix:@"DYX"]) return YES;
+    for (int i=0;i<6 && cur;i++) {
+        if ([NSStringFromClass(cur.class) hasPrefix:@"DYX"]) return YES;
         cur = cur.superview;
     }
     return NO;
@@ -1471,38 +1235,26 @@ static BOOL DYXViewOrAncestorIsPlugin(UIView *v) {
 
 static UIView *DYXPickTargetAtPoint(CGPoint pt) {
     NSArray *wins = UIApplication.sharedApplication.windows;
-    for (NSInteger i = (NSInteger)wins.count - 1; i >= 0; i--) {
+    for (NSInteger i=(NSInteger)wins.count-1;i>=0;i--) {
         UIWindow *w = wins[i];
-        if (!w.isHidden && w.alpha > 0.01 && CGRectContainsPoint(w.bounds, pt)) {
+        if (!w.isHidden && w.alpha>0.01 && CGRectContainsPoint(w.bounds, pt)) {
             UIView *hit = [w hitTest:pt withEvent:nil];
-            if (!hit) continue;
-            if (DYXViewOrAncestorIsPlugin(hit)) continue;
-            if (DYXIsProtectedVideoContainer(hit)) return nil;
-
+            if (!hit || DYXViewOrAncestorIsPlugin(hit) || DYXIsProtectedVideoContainer(hit)) continue;
             UIView *cur = hit;
-            for (int depth = 0; depth < 4 && cur; depth++) {
+            for (int depth=0;depth<4 && cur;depth++) {
                 if (DYXViewOrAncestorIsPlugin(cur)) return nil;
                 if (!DYXIsProtectedVideoContainer(cur) && !DYXContainsVideoView(cur)) {
                     NSString *cls = NSStringFromClass(cur.class);
                     BOOL candidate = NO;
-                    if ([cur isKindOfClass:[UIImageView class]] ||
-                        [cur isKindOfClass:[UIButton class]] ||
-                        [cur isKindOfClass:[UILabel class]] ||
-                        [cls isEqualToString:@"YYLabel"] ||
-                        DYXIsProgressClass(cls) ||
-                        [cls isEqualToString:@"AWEBaseElementView"] ||
-                        [cls containsString:@"TabItemView"] ||
-                        [cls containsString:@"TabBarGeneralButton"]) {
-                        candidate = YES;
-                    }
-                    if (candidate && cur.frame.size.width >= 4 && cur.frame.size.height >= 4 &&
-                        cur.frame.size.width <= 440 && cur.frame.size.height <= 300) {
-                        return cur;
-                    }
+                    if ([cur isKindOfClass:[UIImageView class]] || [cur isKindOfClass:[UIButton class]] ||
+                        [cur isKindOfClass:[UILabel class]] || [cls isEqualToString:@"YYLabel"] ||
+                        DYXIsProgressClass(cls) || [cls isEqualToString:@"AWEBaseElementView"] ||
+                        [cls containsString:@"TabItemView"] || [cls containsString:@"TabBarGeneralButton"]) candidate = YES;
+                    if (candidate && cur.frame.size.width>=4 && cur.frame.size.height>=4 &&
+                        cur.frame.size.width<=440 && cur.frame.size.height<=300) return cur;
                 }
                 cur = cur.superview;
             }
-            return nil;
         }
     }
     return nil;
@@ -1521,12 +1273,9 @@ static UIView *DYXPickTargetAtPoint(CGPoint pt) {
     dispatch_once(&once, ^{ p = [DYXGestureProxy new]; });
     return p;
 }
-- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
-    return YES;
-}
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other { return YES; }
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldReceiveTouch:(UITouch *)touch {
-    if (DYXViewOrAncestorIsPlugin(touch.view)) return NO;
-    return YES;
+    return DYXViewOrAncestorIsPlugin(touch.view) ? NO : YES;
 }
 - (void)handleTwoFinger:(UILongPressGestureRecognizer *)lp {
     if (lp.state != UIGestureRecognizerStateBegan) return;
@@ -1539,18 +1288,17 @@ static UIView *DYXPickTargetAtPoint(CGPoint pt) {
         [win bringSubviewToFront:panel];
         [panel refreshChannelButtons];
         [panel updatePickLabel];
-        DYXScanAllWindowsNow();
+        DYXScheduleScan();
     }
 }
 - (void)handlePickTap:(UITapGestureRecognizer *)tap {
     if (![[DYXStore shared] pickMode]) return;
     UIWindow *win = tap.view.window;
     if (!win) return;
-    CGPoint pt = [tap locationInView:win];
-    UIView *target = DYXPickTargetAtPoint(pt);
+    UIView *target = DYXPickTargetAtPoint([tap locationInView:win]);
     if (target) {
         gDYXFreeTarget = target;
-        DYXScanAllWindowsNow();
+        DYXScheduleScan();
     }
 }
 @end
@@ -1559,37 +1307,30 @@ static void DYXEnsurePickGestureOnWindow(UIWindow *w) {
     if (!w) return;
     UITapGestureRecognizer *tap = objc_getAssociatedObject(w, kDYXPickTapKey);
     if (!tap) {
-        tap = [[UITapGestureRecognizer alloc] initWithTarget:[DYXGestureProxy shared]
-                                                      action:@selector(handlePickTap:)];
+        tap = [[UITapGestureRecognizer alloc] initWithTarget:[DYXGestureProxy shared] action:@selector(handlePickTap:)];
         tap.numberOfTapsRequired = 1;
         tap.delegate = [DYXGestureProxy shared];
         tap.cancelsTouchesInView = YES;
         [w addGestureRecognizer:tap];
         objc_setAssociatedObject(w, kDYXPickTapKey, tap, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    BOOL enabled = [[DYXStore shared] enabled] && [[DYXStore shared] pickMode];
-    tap.enabled = enabled;
+    tap.enabled = [[DYXStore shared] enabled] && [[DYXStore shared] pickMode];
 }
 
 static void DYXUpdatePickGesture(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        for (UIWindow *w in UIApplication.sharedApplication.windows) {
-            DYXEnsurePickGestureOnWindow(w);
-        }
+        for (UIWindow *w in UIApplication.sharedApplication.windows) DYXEnsurePickGestureOnWindow(w);
     });
 }
-
-#pragma mark - Hidden Floating Anchor & Gestures
 
 static const NSInteger kDYXFloatTag = 0xD7A1001;
 static UILongPressGestureRecognizer *gDYXTwoFingerLP = nil;
 
 @interface DYXFloatingButton : UIButton
 @end
-
 @implementation DYXFloatingButton
 - (instancetype)initWithFrame:(CGRect)frame {
-    if (self = [super initWithFrame:frame]) {
+    if (self=[super initWithFrame:frame]) {
         self.hidden = YES;
         self.alpha = 0.0;
         self.userInteractionEnabled = NO;
@@ -1598,28 +1339,12 @@ static UILongPressGestureRecognizer *gDYXTwoFingerLP = nil;
 }
 @end
 
-static void DYXInstallHiddenAnchor(void) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        UIWindow *w = DYXKeyWindow();
-        if (!w) return;
-        if (![w viewWithTag:kDYXFloatTag]) {
-            DYXFloatingButton *btn = [[DYXFloatingButton alloc] initWithFrame:CGRectMake(w.bounds.size.width - 58, 140, 44, 44)];
-            btn.tag = kDYXFloatTag;
-            btn.hidden = YES;
-            [w addSubview:btn];
-        }
-        DYXUpdateTwoFingerGesture();
-        DYXUpdatePickGesture();
-    });
-}
-
 static void DYXUpdateTwoFingerGesture(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         UIWindow *w = DYXKeyWindow();
         if (!w) return;
         if (!gDYXTwoFingerLP) {
-            gDYXTwoFingerLP = [[UILongPressGestureRecognizer alloc] initWithTarget:[DYXGestureProxy shared]
-                                                                           action:@selector(handleTwoFinger:)];
+            gDYXTwoFingerLP = [[UILongPressGestureRecognizer alloc] initWithTarget:[DYXGestureProxy shared] action:@selector(handleTwoFinger:)];
             gDYXTwoFingerLP.numberOfTouchesRequired = 2;
             gDYXTwoFingerLP.minimumPressDuration = 0.5;
             gDYXTwoFingerLP.cancelsTouchesInView = NO;
@@ -1627,6 +1352,21 @@ static void DYXUpdateTwoFingerGesture(void) {
             [w addGestureRecognizer:gDYXTwoFingerLP];
         }
         gDYXTwoFingerLP.enabled = YES;
+    });
+}
+
+static void DYXInstallHiddenAnchor(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIWindow *w = DYXKeyWindow();
+        if (!w) return;
+        if (![w viewWithTag:kDYXFloatTag]) {
+            DYXFloatingButton *btn = [[DYXFloatingButton alloc] initWithFrame:CGRectMake(w.bounds.size.width-58,140,44,44)];
+            btn.tag = kDYXFloatTag;
+            btn.hidden = YES;
+            [w addSubview:btn];
+        }
+        DYXUpdateTwoFingerGesture();
+        DYXUpdatePickGesture();
     });
 }
 
@@ -1642,36 +1382,25 @@ static void DYXHooked_didAddSubview(id self, SEL _cmd, UIView *subview) {
     if (gOrigWindowDidAddSubview) ((void (*)(id, SEL, UIView *))gOrigWindowDidAddSubview)(self, _cmd, subview);
     DYXScheduleScan();
 }
-
 static void DYXHooked_didMoveToWindow(id self, SEL _cmd) {
     if (gOrigViewDidMoveToWindow) ((void (*)(id, SEL))gOrigViewDidMoveToWindow)(self, _cmd);
     NSString *cls = NSStringFromClass([self class]);
-    if ([cls containsString:@"AWE"] || [cls containsString:@"Feed"] ||
-        [cls containsString:@"TabBar"] || [cls containsString:@"Player"] ||
-        [cls containsString:@"Progress"]) {
-        DYXScheduleScan();
-    }
+    if ([cls containsString:@"AWE"] || [cls containsString:@"Feed"] || [cls containsString:@"TabBar"] ||
+        [cls containsString:@"Player"] || [cls containsString:@"Progress"]) DYXScheduleScan();
 }
-
 static void DYXHooked_feedTableLayout(id self, SEL _cmd) {
     if (gOrigFeedTableViewLayout) ((void (*)(id, SEL))gOrigFeedTableViewLayout)(self, _cmd);
-    if ([[DYXStore shared] enabled] && [[DYXStore shared] fullscreenPlay]) DYXScheduleScan();
+    if ([[DYXStore shared] enabled]) DYXScheduleScan();
 }
-
 static void DYXHooked_feedCellLayout(id self, SEL _cmd) {
     if (gOrigFeedViewCellLayout) ((void (*)(id, SEL))gOrigFeedViewCellLayout)(self, _cmd);
-    if ([[DYXStore shared] enabled]) {
-        if ([[DYXStore shared] fullscreenPlay]) DYXApplyFullscreenToHierarchy((UIView *)self);
-        if (gDYXHasAppliedModifications) DYXScheduleRiskCheck(0.15);
-    }
+    if ([[DYXStore shared] enabled] && [[DYXStore shared] fullscreenPlay]) DYXApplyFullscreenToHierarchy((UIView *)self);
+    DYXScheduleScan();
 }
-
 static void DYXHooked_ttPlayerLayout(id self, SEL _cmd) {
     if (gOrigTTPlayerViewLayout) ((void (*)(id, SEL))gOrigTTPlayerViewLayout)(self, _cmd);
-    if ([[DYXStore shared] enabled]) {
-        if ([[DYXStore shared] fullscreenPlay]) DYXApplyFullscreenToHierarchy((UIView *)self);
-        if (gDYXHasAppliedModifications) DYXScheduleRiskCheck(0.15);
-    }
+    if ([[DYXStore shared] enabled] && [[DYXStore shared] fullscreenPlay]) DYXApplyFullscreenToHierarchy((UIView *)self);
+    DYXScheduleScan();
 }
 
 static void DYXSwizzle(Class cls, SEL sel, IMP newImp, IMP *outOrig) {
@@ -1689,7 +1418,10 @@ static void DYXInstallHooks(void) {
     Class winCls = objc_getClass("UIWindow");
     if (winCls) DYXSwizzle(winCls, @selector(didAddSubview:), (IMP)DYXHooked_didAddSubview, &gOrigWindowDidAddSubview);
     Class viewCls = objc_getClass("UIView");
-    if (viewCls) DYXSwizzle(viewCls, @selector(didMoveToWindow), (IMP)DYXHooked_didMoveToWindow, &gOrigViewDidMoveToWindow);
+    if (viewCls) {
+        DYXSwizzle(viewCls, @selector(didMoveToWindow), (IMP)DYXHooked_didMoveToWindow, &gOrigViewDidMoveToWindow);
+        DYXSwizzle(viewCls, @selector(setHidden:), (IMP)DYXHooked_setHidden, &gOrigSetHiddenIMP);
+    }
     Class feedTableCls = objc_getClass("AWEFeedTableView");
     if (feedTableCls) DYXSwizzle(feedTableCls, @selector(layoutSubviews), (IMP)DYXHooked_feedTableLayout, &gOrigFeedTableViewLayout);
     Class feedCellCls = objc_getClass("AWEFeedViewCell");
@@ -1706,7 +1438,7 @@ static void DYXInit(void) {
                         object:nil
                          queue:[NSOperationQueue mainQueue]
                     usingBlock:^(NSNotification *note) {
-                        DYXScanAllWindowsNow();
+                        DYXScheduleScan();
                         DYXUpdateTwoFingerGesture();
                         DYXUpdatePickGesture();
                         DYXScheduleRiskCheck(0.15);
@@ -1716,11 +1448,10 @@ static void DYXInit(void) {
         DYXUpdateTwoFingerGesture();
         DYXUpdatePickGesture();
 
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)),
-                       dispatch_get_main_queue(), ^{
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             DYXInstallHooks();
             DYXInstallHiddenAnchor();
-            DYXScanAllWindowsNow();
+            DYXScheduleScan();
             DYXUpdateTwoFingerGesture();
             DYXUpdatePickGesture();
         });
